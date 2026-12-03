@@ -38,7 +38,7 @@
       <a class="bell${cur.group === "ustawienia" ? " on" : ""}" href="#/ustawienia/marki" aria-label="Ustawienia" title="Ustawienia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.4l2 1.2M17.8 15.4l2 1.2M4.2 16.6l2-1.2M17.8 8.6l2-1.2"/></svg></a>
       <a class="bell" href="#/workspace/powiadomienia" aria-label="Powiadomienia: ${notif} nieprzeczytanych" title="Powiadomienia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>${notif ? `<span class="cnt hot">${notif}</span>` : ""}</a>
       <span class="filterpill" title="Filtr z panelu kanałów">${cf ? esc(R().chName(cf)) : "Wszystkie kanały"}</span>
-      <button class="btn small railtoggle" data-act="rail-open" aria-label="Pokaż kanały">Kanały</button>`;
+      <button class="btn small railtoggle" data-act="rail-open" aria-label="Pokaż kanały">Kanały</button>${CT.remote && CT.remote.enabled() ? `<button class="btn ghost small" data-act="remote-signout" title="Zapisze zmiany i zakończy sesję${CT.remote.email() ? " (" + esc(CT.remote.email()) + ")" : ""}">Wyloguj</button>` : ""}`;
   }
   /* ---------- wyszukiwarka globalna (element trwały, przenoszony między renderami) ---------- */
   const gs = document.createElement("div");

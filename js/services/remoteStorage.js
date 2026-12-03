@@ -57,12 +57,14 @@ CT.remote = (() => {
         g = document.createElement("div"); g.id = "authgate"; g.className = "authgate";
         g.innerHTML = `<form class="authbox card" id="authform" autocomplete="on">
           <h1>Centrum treści</h1>
-          <p class="muted small">Zaloguj się kontem projektu. Dane są w Supabase i nikt bez logowania ich nie zobaczy.</p>
+          <p class="muted small">Schedpol · planowanie i publikacja treści</p>
+          <p>Zaloguj się, aby wejść do panelu.</p>
           <div class="field"><label for="auth-email">E-mail</label><input id="auth-email" type="email" autocomplete="username" required></div>
           <div class="field"><label for="auth-pass">Hasło</label><input id="auth-pass" type="password" autocomplete="current-password" required></div>
           <label class="authshow"><input type="checkbox" id="auth-show"> Pokaż hasło</label>
           <p class="autherr" id="auth-err" role="alert" hidden></p>
-          <button class="btn primary" type="submit" id="auth-btn">Zaloguj</button></form>`;
+          <button class="btn primary" type="submit" id="auth-btn">Zaloguj się</button>
+          <p class="muted small">Dostęp tylko dla osób z kontem. Nie ma rejestracji.<br>Nie pamiętasz hasła? Poproś administratora o jego zmianę.</p></form>`;
         document.body.appendChild(g);
       }
       const err = g.querySelector("#auth-err"); const btn = g.querySelector("#auth-btn");
@@ -73,11 +75,11 @@ CT.remote = (() => {
         let error = null;
         try { ({ error } = await client.auth.signInWithPassword({ email: g.querySelector("#auth-email").value.trim(), password: g.querySelector("#auth-pass").value })); }
         catch (ex) { error = { message: ex && ex.message ? ex.message : String(ex) }; }
-        btn.disabled = false; btn.textContent = "Zaloguj";
+        btn.disabled = false; btn.textContent = "Zaloguj się";
         if (error) {
-          console.error("Logowanie do Supabase nie powiodło się", error);
-          const code = [error.status, error.code, error.message].filter(Boolean).join(" · ");
-          say((/invalid/i.test(error.message) ? "Nieprawidłowy e-mail lub hasło." : "Nie udało się zalogować.") + ` (${code})`);
+          console.error("Logowanie do Supabase nie powiodło się", error); /* szczegóły techniczne tylko w konsoli (F12) */
+          const offline = navigator.onLine === false || /fetch|network|failed to/i.test(error.message || "") && !error.status;
+          say(offline ? "Brak połączenia z internetem. Spróbuj ponownie." : "Nie udało się zalogować. Sprawdź e-mail i hasło.");
           return;
         }
         g.remove(); resolve();
