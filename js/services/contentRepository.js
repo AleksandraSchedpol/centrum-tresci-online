@@ -120,7 +120,7 @@ CT.repo = (() => {
       date: x.date || D.today(), time: x.time ?? ((ch && ch.rhythm && ch.rhythm.preferredTime) || ""),
       status: "szkic", text: x.text || "", cta: x.cta || "", hashtags: x.hashtags || "", link: x.link || "",
       internalNotes: x.internalNotes || "", assetIds: x.assetIds ? x.assetIds.slice() : [],
-      approval: null, publishedAt: null, publishedUrl: "", feedRank: null, history: [],
+      approval: null, publishedAt: null, publishedUrl: "", feedRank: null, metaPostId: x.metaPostId || "", history: [],
       createdAt: D.nowISO(), updatedAt: D.nowISO(),
     };
     pushHist(v, ev("utworzenie_wersji", `Utworzono wersję: ${ch ? ch.name : x.channelId}`));
@@ -342,6 +342,29 @@ CT.repo = (() => {
     commit();
   }
 
+  /* --- import postów z eksportu Meta (już opublikowane; bez wyników) ---
+     Każda pozycja: { metaPostId, channelId, title, text, link, format, date, time, iso }. Ten sam metaPostId nie powstaje drugi raz. */
+  function importMeta(items) {
+    const have = new Set(db.versions.map((v) => v.metaPostId).filter(Boolean));
+    let added = 0; let existing = 0; let noChannel = 0;
+    items.forEach((it) => {
+      if (have.has(it.metaPostId)) { existing++; return; }
+      const ch = get("channels", it.channelId); if (!ch) { noChannel++; return; }
+      const post = {
+        id: uid("post"), createdAt: D.nowISO(), updatedAt: D.nowISO(), title: it.title, brandId: ch.brandId || "", pillarId: "", goal: "",
+        concept: "", notes: "Zaimportowano z eksportu Meta Business Suite (temat, treść, data, godzina, kanał).", topicId: "", campaignId: "", history: [],
+      };
+      pushHist(post, ev("import_meta", `Zaimportowano post „${post.title}” z Meta Business Suite`));
+      db.posts.push(post);
+      const v = newVersion(post, { channelId: it.channelId, format: it.format, date: it.date, time: it.time, text: it.text });
+      Object.assign(v, { status: "opublikowany", publishedAt: it.iso, publishedUrl: it.link || "", metaPostId: it.metaPostId });
+      pushHist(v, ev("import_meta", "Zaimportowano z Meta Business Suite jako opublikowany", null, it.metaPostId));
+      have.add(it.metaPostId); added++;
+    });
+    if (added) commit();
+    return { added, existing, noChannel };
+  }
+
   /* --- materiały --- */
   function addAsset(meta) { return add("assets", meta, "as"); }
   function assetUsage(aid) { return db.versions.filter((v) => (v.assetIds || []).includes(aid)); }
@@ -396,7 +419,7 @@ CT.repo = (() => {
   const writers = { add, update, remove, setSettings, createPost, savePost, deletePost, addVersion, duplicateVersion, deleteVersion,
     moveVersion, saveVersion, setStatus, sendForApproval, approve, requestChanges, markPublished, setPublishedUrl, setFeedOrder,
     applyFeedOrderToDates, schedule, setTemplate, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
-    markRead, markAllRead, importJSON, clearDemo, resetAll };
+    markRead, markAllRead, importJSON, importMeta, clearDemo, resetAll };
   const guarded = {};
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 

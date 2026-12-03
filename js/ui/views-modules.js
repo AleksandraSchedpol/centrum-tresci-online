@@ -612,6 +612,8 @@
       + `<div class="grid2"><section class="card"><h2>Kopia zapasowa</h2><p class="small">Plik JSON z postami, wersjami, historią, tematami, zadaniami, kampaniami i ustawieniami. <b>Nie zawiera plików z Biblioteki materiałów.</b></p>
           <div class="btnrow"><button class="btn primary" data-act="data-export">Pobierz kopię</button><label class="btn">Przywróć z kopii<input type="file" accept="application/json,.json" hidden data-act-change="data-import"></label></div>
           <p class="muted small">Rozmiar danych: ${kb} KB.</p></section>
+        <section class="card"><h2>Import postów z Meta (CSV)</h2><p class="small">Wczytaj eksport z Meta Business Suite. Importuję temat, treść, datę, godzinę (przeliczoną z czasu Pacyfiku) i kanał jako opublikowane posty. Przed zapisem zobaczysz podgląd.</p>
+          <div class="btnrow"><label class="btn primary">Wybierz pliki CSV<input type="file" accept=".csv,text/csv" multiple hidden data-act-change="meta-import-files"></label></div></section>
         <section class="card"><h2>Dane demonstracyjne</h2><p class="small">Przykładowe posty, tematy i zadanie (${demo}). Marki, kanały, filary, formaty i okazje zostają.</p>
           <div class="btnrow"><button class="btn" data-act="data-demo" ${demo ? "" : "disabled"}>Usuń dane demonstracyjne</button><button class="btn ghost danger" data-act="data-reset">Przywróć stan początkowy</button></div></section>
         ${rem ? `<section class="card"><h2>Połączenie z Supabase</h2><p class="small">Zalogowano jako <b>${esc(CT.remote.email() || "?")}</b>. Czekające na zapis zmiany: <b>${CT.remote.pending()}</b>.</p><div class="btnrow"><button class="btn" data-act="remote-signout">Wyloguj</button></div></section>${(() => { const ls = CT.remote.localSummary(); return `<section class="card"><h2>Przenieś dane z tej przeglądarki</h2>${ls ? `<p class="small">W tej przeglądarce są lokalne dane: posty ${ls.posts}, wersje kanałowe ${ls.versions}, pliki ${ls.assets}. Przeniesienie <b>zastępuje wszystkie dane w Supabase</b> tą kopią i wysyła pliki do Storage. Najpierw pobierz kopię.</p><div class="btnrow"><button class="btn primary" data-act="remote-migrate">Przenieś dane i pliki do Supabase</button></div>` : `<p class="small muted">W tej przeglądarce nie ma lokalnych danych aplikacji do przeniesienia. Otwórz aplikację tam, gdzie pracowałaś dotąd (np. plik index.html z dysku), i zrób to stamtąd.</p>`}</section>`; })()}` : ""}</div>`;
@@ -665,3 +667,53 @@ CT.actions["remote-migrate"] = () => {
     } catch (e) { console.error(e); CT.ui.toast("Przeniesienie nie powiodło się: " + e.message); }
   });
 };
+
+/* Import postów z eksportu CSV z Meta Business Suite: podgląd, dopasowanie stron do kanałów, zapis po zatwierdzeniu. */
+(() => {
+  const U = CT.ui, esc = U.esc, R = () => CT.repo, M = () => CT.metaImport;
+  let META = null;   /* { files:[{fileName,items,skipped,error}], items, duplicates, map:{strona: channelId} } */
+  const chOptions = () => R().list("channels").sort((a, b) => (a.order || 0) - (b.order || 0));
+  const topic = (it) => M().topicAndText(it);
+  function resolved() {
+    const have = new Set(R().list("versions").map((v) => v.metaPostId).filter(Boolean));
+    return META.items.map((it) => { const t = topic(it); const channelId = META.map[it.page] || "";
+      return { ...it, ...t, channelId, format: M().formatOf(it), exists: have.has(it.metaPostId) }; });
+  }
+  function show() {
+    const rows = resolved(); const todo = rows.filter((r) => r.channelId && !r.exists);
+    const pages = [...new Set(META.items.map((i) => i.page))];
+    const chans = chOptions();
+    const fileRows = META.files.map((f) => `<li><b>${esc(f.fileName)}</b>: ${f.error ? `<span class="warntext">${esc(f.error)}</span>` : `${f.items.length} ${U.plural(f.items.length, "post", "posty", "postów")}${f.skipped.length ? `, pominięte wiersze: ${f.skipped.length}` : ""}`}</li>`).join("");
+    const map = pages.map((p) => `<tr><td>${esc(p)}</td><td><select data-meta-page="${esc(p)}"><option value="">Pomiń tę stronę</option>${chans.map((c) => `<option value="${esc(c.id)}"${META.map[p] === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></td></tr>`).join("");
+    const shown = rows.slice(0, 60);
+    const list = shown.map((r) => `<tr class="${r.exists || !r.channelId ? "muted" : ""}"><td>${esc(r.date)} ${esc(r.time)}</td><td>${esc(R().chName(r.channelId) || "—")}</td><td>${esc(r.title)}</td><td>${esc(r.format)}</td><td>${r.exists ? "już jest" : r.channelId ? "nowy" : "bez kanału"}</td></tr>`).join("");
+    const d = U.dialog(`<h2>Import z Meta Business Suite</h2>
+      <p class="muted small">Importuję tylko: temat, treść, datę, godzinę i kanał. Godziny przeliczam z czasu Pacyfiku na warszawski. Wyników (zasięgu, reakcji) i grafik nie importuję.</p>
+      <ul class="small">${fileRows}</ul>
+      <h3>Strona w Meta → kanał w aplikacji</h3><table class="tbl compact"><tbody>${map}</tbody></table>
+      <h3>Posty (${rows.length})</h3><div style="max-height:260px;overflow:auto"><table class="tbl compact"><thead><tr><th>Termin</th><th>Kanał</th><th>Temat</th><th>Format</th><th></th></tr></thead><tbody>${list}</tbody></table></div>
+      ${rows.length > shown.length ? `<p class="muted small">…i ${rows.length - shown.length} więcej.</p>` : ""}
+      <div class="dfoot"><span class="grow"><small class="muted">Do zaimportowania: <b>${todo.length}</b>. Ten sam post nie zostanie dodany drugi raz.</small></span><button class="btn ghost" data-act="dlg-close">Anuluj</button><button class="btn primary" data-role="go" ${todo.length ? "" : "disabled"}>Zaimportuj ${todo.length}</button></div>`, { wide: true });
+    d.querySelectorAll("select[data-meta-page]").forEach((s) => s.addEventListener("change", () => { META.map[s.dataset.metaPage] = s.value; show(); }));
+    const go = d.querySelector('[data-role="go"]');
+    if (go) go.addEventListener("click", async () => {
+      const res = R().importMeta(todo.map((r) => ({ metaPostId: r.metaPostId, channelId: r.channelId, title: r.title, text: r.text, link: r.link, format: r.format, date: r.date, time: r.time, iso: r.iso })));
+      U.closeDialog();
+      if (CT.remote && CT.remote.enabled()) { try { await CT.remote.flushNow(); } catch (e) { /* błąd pokaże wskaźnik zapisu */ } }
+      U.toast(`Zaimportowano ${res.added} ${U.plural(res.added, "post", "posty", "postów")}${res.existing ? `, pominięto istniejące: ${res.existing}` : ""}.`);
+      META = null;
+    });
+  }
+  CT.actions["meta-import-files"] = async (el) => {
+    const files = [...(el.files || [])]; if (!files.length) return;
+    const results = [];
+    for (const f of files) { try { results.push(M().readMeta(await f.text(), f.name)); } catch (e) { results.push({ fileName: f.name, items: [], skipped: [], error: e.message }); } }
+    el.value = "";
+    const m = M().merge(results);
+    if (!m.items.length) { U.dialog(`<h2>Import z Meta Business Suite</h2><p>Nie znalazłem postów do zaimportowania.</p><ul class="small">${results.map((r) => `<li>${esc(r.fileName)}: ${esc(r.error || "brak postów")}</li>`).join("")}</ul>`); return; }
+    const chans = chOptions(); const map = {};
+    [...new Set(m.items.map((i) => i.page))].forEach((p) => { map[p] = M().matchChannel(p, chans); });
+    META = { files: results, items: m.items, duplicates: m.duplicates, map };
+    show();
+  };
+})();
