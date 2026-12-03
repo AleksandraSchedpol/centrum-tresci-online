@@ -1,0 +1,231 @@
+/* Logika biznesowa w jednym miejscu: statusy (także wyliczane), filtry, alerty, rytm, kontrola plików. */
+CT.rules = (() => {
+  const D = CT.dates;
+  const R = () => CT.repo;
+  const FINAL = ["opublikowany", "anulowany"];
+
+  function statusMeta(id) {
+    const base = CT.config.statuses.find((s) => s.id === id) || { id, label: id, color: "#999999" };
+    const o = (R().settings().statusOverrides || {})[id] || {};
+    return { ...base, ...Object.fromEntries(Object.entries(o).filter(([, v]) => v)) };
+  }
+  /* Status widoczny w interfejsie. Do opublikowania i Opóźniony wynikają z terminu, nie są zapisywane. */
+  function displayStatus(v) {
+    if (FINAL.includes(v.status)) return v.status;
+    if (["zatwierdzony", "zaplanowany"].includes(v.status)) {
+      const t = D.today();
+      if (v.date < t) return "opozniony";
+      if (v.date === t && (!v.time || v.time <= D.nowTime())) return "do_opublikowania";
+    }
+    return v.status;
+  }
+  const isLate = (v) => !FINAL.includes(v.status) && !!v.date && v.date < D.today();
+  const isFeed = (v) => v.format !== "Stories";
+
+  /* Filtr globalny z panelu kanałów. */
+  const channelFilter = () => (CT.ui.state.channel && CT.ui.state.channel !== "all" ? CT.ui.state.channel : null);
+  const brandFilter = () => { const c = R().get("channels", channelFilter()); return c ? c.brandId : null; };
+  function inFilter(v) {
+    const cf = channelFilter();
+    if (cf) return v.channelId === cf;
+    const ch = R().get("channels", v.channelId);
+    return !!ch && ch.active !== false;
+  }
+  const brandMatch = (brandId) => { const b = brandFilter(); return !b || !brandId || brandId === b; };
+
+  function warnings(v) {
+    const ch = R().get("channels", v.channelId);
+    if (!ch || !v.date) return [];
+    const r = ch.rhythm || {};
+    const dw = D.dow(v.date);
+    const w = [];
+    if (r.noFeedWeekend && isFeed(v) && (dw === 0 || dw === 6)) w.push("W weekend na tym kanale publikujemy tylko stories.");
+    else if (r.feedDays && r.feedDays.length && isFeed(v) && !r.feedDays.includes(dw)) w.push(`Dni postów na tym kanale: ${r.feedDays.map((x) => D.DOW_FULL[x]).join(", ")}.`);
+    if (r.storiesDays && r.storiesDays.length && !isFeed(v) && !r.storiesDays.includes(dw)) w.push(`Dni stories na tym kanale: ${r.storiesDays.map((x) => D.DOW_FULL[x]).join(", ")}.`);
+    if (r.storiesPerDay && !isFeed(v)) {
+      const n = R().list("versions", (x) => x.channelId === v.channelId && x.date === v.date && !isFeed(x) && x.status !== "anulowany").length;
+      if (n > r.storiesPerDay) w.push(`Więcej niż ${r.storiesPerDay} stories tego dnia.`);
+    }
+    return w;
+  }
+  /* Lista „Do uzupełnienia przed publikacją” (wersja + jej post). Nic nie jest zapisywane. Tytuł „Bez tytułu…” to wartość zastępcza z formularza Nowy post. */
+  function todo(v) {
+    if (FINAL.includes(v.status)) return [];
+    const p = R().get("posts", v.postId) || {}; const out = [];
+    if (!p.title || /^Bez tytułu/.test(p.title)) out.push("tytuł roboczy");
+    if (!p.pillarId) out.push("filar treści");
+    if (!v.text || !v.text.trim()) out.push("tekst");
+    if (!v.assetIds || !v.assetIds.length) out.push("grafika");
+    return out;
+  }
+  /* Etap workflow wersji (do kafelka Workflow i filtra „Etap” w Kartach postów): dodania (sam temat), uzupelnienia (jest część treści, są braki z todo()), gotowe (komplet, jeszcze niezaplanowane), zaplanowane, opublikowane. Anulowane: null. */
+  function stage(v) {
+    if (v.status === "anulowany") return null;
+    if (v.status === "opublikowany") return "opublikowane";
+    if (["zaplanowany", "zatwierdzony"].includes(v.status)) return "zaplanowane";
+    if (!(v.text && v.text.trim()) && !(v.assetIds && v.assetIds.length)) return "dodania";
+    return todo(v).length ? "uzupelnienia" : "gotowe";
+  }
+  function issues(v) {
+    const out = [];
+    if (!v.text || !v.text.trim()) out.push("brak tekstu");
+    if (!v.assetIds || !v.assetIds.length) out.push("brak materiałów");
+    return out;
+  }
+
+  /* Gotowość wersji: temat jest zawsze (tytuł posta), treść = niepusty tekst, grafika = co najmniej jeden materiał.
+     level: "ready" (komplet), "soft" (czegoś brakuje, jest jeszcze czas), "active" (brakuje, a termin mieści się
+     w oknie przypomnień z Ustawień), "none" (po terminie albo zamknięty, bez podświetlenia). Nic z tego nie jest zapisywane. */
+  const remindDays = () => { const n = Number(R().settings().remindDays); return Number.isFinite(n) && n >= 1 ? Math.round(n) : 10; };
+  const daysTo = (date) => Math.round((D.toUTC(date) - D.toUTC(D.today())) / 86400000);
+  function readiness(v) {
+    const text = !!(v.text && v.text.trim()); const gfx = !!(v.assetIds && v.assetIds.length);
+    const missing = []; if (!text) missing.push("treści"); if (!gfx) missing.push("grafiki");
+    const live = !FINAL.includes(v.status) && !!v.date && v.date >= D.today();
+    const days = v.date ? daysTo(v.date) : null;
+    const level = !missing.length ? "ready" : !live ? "none" : days <= remindDays() ? "active" : "soft";
+    const label = !text && !gfx ? "Sam temat" : !text ? "Brak treści" : "Brak grafiki";
+    return { text, gfx, missing, days, level, label, gap: level === "soft" || level === "active" };
+  }
+
+  function vItem(v, text) {
+    const ch = R().get("channels", v.channelId);
+    return { kind: "version", id: v.id, date: v.date, status: displayStatus(v), title: R().postTitle(v),
+      sub: `${ch ? ch.name : ""}, ${D.fmtDay(v.date)}${v.time ? " " + v.time : ""}. ${text}`, route: `post/${v.postId}?v=${v.id}` };
+  }
+  function tItem(t, text) {
+    return { kind: "task", id: t.id, date: t.due || "", status: null, title: t.title, sub: text, route: `workspace/zadania?task=${t.id}` };
+  }
+
+  /* Alerty bieżącego tygodnia, liczone z rzeczywistych danych. */
+  function weekAlerts() {
+    const t = D.today(); const ws = D.weekStart(t); const we = D.addDays(ws, 6);
+    const res = { late: [], ready: [], attention: [], gaps: [] };
+    for (const v of R().list("versions", inFilter)) {
+      if (FINAL.includes(v.status)) continue;
+      const ds = displayStatus(v);
+      if (v.date < t) {
+        res.late.push(vItem(v, ds === "opozniony" ? "Termin minął, brak potwierdzenia publikacji" : `Termin minął, status: ${statusMeta(v.status).label}`));
+        continue;
+      }
+      if (v.date > we) continue;
+      if (["zatwierdzony", "zaplanowany"].includes(v.status)) {
+        res.ready.push(vItem(v, ds === "do_opublikowania" ? "Opublikuj i potwierdź przyciskiem OPUBLIKOWANO" : "Gotowy do publikacji"));
+      } else if (v.status === "do_akceptacji") res.attention.push(vItem(v, "Czeka na akceptację"));
+      else if (v.status === "poprawki") res.attention.push(vItem(v, "Zgłoszone poprawki"));
+      else res.attention.push(vItem(v, "Szkic do uzupełnienia"));
+      const iss = issues(v);
+      if (iss.length) res.late.push(vItem(v, `Publikacja w tym tygodniu: ${iss.join(", ")}`));
+      const w = warnings(v);
+      if (w.length) res.attention.push(vItem(v, w[0]));
+    }
+    for (const k of R().list("tasks", (x) => x.due && !["zakonczone", "anulowane"].includes(x.status) && brandMatch(x.brandId))) {
+      if (k.due < t) res.late.push(tItem(k, `Zadanie po terminie (${D.fmtDay(k.due)})`));
+      else if (k.due <= we) res.attention.push(tItem(k, `Zadanie: termin ${D.fmtDay(k.due)}`));
+    }
+    if (!channelFilter()) {
+      for (const n of R().list("newsletters", (x) => x.date && !["wyslany", "anulowany"].includes(x.status))) {
+        const l = R().get("nlLists", n.listId);
+        const it = { kind: "newsletter", id: n.id, date: n.date, status: null, title: `${l ? l.short || l.name : "Newsletter"}: ${n.title}`, route: `newsletter/plan?nl=${n.id}` };
+        if (n.date < t) res.late.push({ ...it, sub: `Newsletter po terminie wysyłki (${D.fmtDay(n.date)})` });
+        else if (n.date <= we) (n.status === "gotowy" ? res.ready : res.attention).push({ ...it, sub: `Newsletter, ${D.fmtDay(n.date)}. ${n.status === "gotowy" ? "Gotowy do wysyłki" : "Status: " + CT.ui.label(CT.config.nlStatuses, n.status)}` });
+      }
+    }
+    res.gaps = rhythmGaps(ws);
+    const byDate = (a, b) => (a.date || "").localeCompare(b.date || "");
+    ["late", "ready", "attention"].forEach((k) => res[k].sort(byDate));
+    return res;
+  }
+  function rhythmGaps(ws) {
+    const t = D.today(); const we = D.addDays(ws, 6); const out = [];
+    const cf = channelFilter();
+    for (const ch of R().list("channels", (c) => c.active !== false && (!cf || c.id === cf))) {
+      const r = ch.rhythm || {};
+      const vs = R().list("versions", (v) => v.channelId === ch.id && v.status !== "anulowany" && v.date >= ws && v.date <= we);
+      (r.feedDays || []).forEach((dw) => {
+        const day = D.addDays(ws, (dw + 6) % 7);
+        if (day < t) return;
+        if (!vs.some((v) => v.date === day && isFeed(v))) out.push({ title: ch.name, sub: `Brak posta ${dw === 2 ? "we" : "w"} ${D.DOW_ACC[dw]}, ${D.fmtDay(day)}`, route: "studio/harmonogram", channelId: ch.id });
+      });
+      if (r.perWeek) {
+        const n = vs.filter(isFeed).length;
+        if (n < r.perWeek) out.push({ title: ch.name, sub: `Zaplanowano ${n} z ${r.perWeek} postów w tym tygodniu`, route: "studio/harmonogram", channelId: ch.id });
+      }
+    }
+    return out;
+  }
+  /* Dni, na które warto zaplanować temat: zgodne z rytmem kanału, w oknie od dziś na `span` dni, bez dni już zajętych.
+     Stories liczą się osobno od postów w feedzie. Nic nie jest zapisywane. */
+  function planDays(channelId, stories, span = 14) {
+    const ch = R().get("channels", channelId); if (!ch) return [];
+    const r = ch.rhythm || {}; const t = D.today(); const out = [];
+    const vs = R().list("versions", (v) => v.channelId === channelId && v.status !== "anulowany" && v.date >= t && v.date <= D.addDays(t, span - 1));
+    for (let i = 0; i < span; i++) {
+      const day = D.addDays(t, i); const dw = D.dow(day);
+      let ok;
+      if (stories) ok = (r.storiesDays || []).includes(dw);
+      else ok = r.feedDays && r.feedDays.length ? r.feedDays.includes(dw) : !(r.noFeedWeekend && (dw === 0 || dw === 6));
+      if (!ok) continue;
+      if (vs.some((v) => v.date === day && (stories ? !isFeed(v) : isFeed(v)))) continue;
+      out.push(day);
+    }
+    return out;
+  }
+  /* Podpowiedzi na Dashboard: kanały z rytmem, w których plan na najbliższe 7 dni jest niepełny, oraz okazje bez postów. */
+  function planSuggestions() {
+    const t = D.today(); const end = D.addDays(t, 6); const out = []; const cf = channelFilter();
+    for (const ch of R().list("channels", (c) => c.active !== false && (!cf || c.id === cf)).sort((a, b) => (a.order || 0) - (b.order || 0))) {
+      const r = ch.rhythm || {};
+      const vs = R().list("versions", (v) => v.channelId === ch.id && v.status !== "anulowany" && v.date >= t && v.date <= end);
+      const nFeed = vs.filter(isFeed).length;
+      const want = (r.feedDays && r.feedDays.length) || r.perWeek || 0;
+      if (want && nFeed < want && planDays(ch.id, false, 7).length) {
+        out.push({ level: "urgent", channelId: ch.id, stories: false, title: `Zaplanuj harmonogram dla ${ch.name}`,
+          sub: nFeed ? `W najbliższych 7 dniach zaplanowano ${nFeed} z ${want} postów.` : "W najbliższych 7 dniach nie ma żadnego posta." });
+      } else if ((r.storiesDays || []).length && !vs.some((v) => !isFeed(v)) && planDays(ch.id, true, 7).length) {
+        out.push({ level: "week", channelId: ch.id, stories: true, title: `Zaplanuj stories dla ${ch.name}`, sub: "W najbliższych 7 dniach nie ma żadnych stories." });
+      }
+    }
+    const first = R().list("channels", (c) => c.active !== false && (!cf || c.id === cf)).sort((a, b) => (a.order || 0) - (b.order || 0))[0];
+    if (first) {
+      for (const e of R().list("events", (x) => x.date && x.date >= t && x.date <= D.addDays(t, 14)).sort((a, b) => a.date.localeCompare(b.date))) {
+        const near = R().list("versions", (v) => v.status !== "anulowany" && v.date && Math.abs(D.toUTC(v.date) - D.toUTC(e.date)) <= 2 * 86400000).length;
+        if (!near) out.push({ level: "event", channelId: first.id, stories: false, date: e.date, title: `Okazja: ${e.title}`, sub: `${D.fmtDay(e.date)}. Nie ma jeszcze żadnego posta w pobliżu tej daty.` });
+      }
+    }
+    return out.slice(0, 3);
+  }
+  function needsAttention(v) {
+    if (FINAL.includes(v.status)) return false;
+    if (isLate(v) || v.status === "poprawki" || displayStatus(v) === "do_opublikowania") return true;
+    return R().role() === "przelozony" && v.status === "do_akceptacji";
+  }
+
+  /* Kontrola pliku względem formatu kanału (Biblioteka formatów). */
+  function fileChecks(asset, v) {
+    const out = [];
+    if (!asset) return out;
+    const ch = R().get("channels", v.channelId);
+    if (asset.size > CT.config.bigFileBytes) out.push("Plik jest bardzo duży: platforma może go odrzucić lub mocno skompresować.");
+    if (asset.type === "pdf" && v.format !== "Dokument (PDF)") out.push("PDF pasuje tylko do formatu Dokument (PDF).");
+    if (!asset.width || !asset.height || !ch) return out;
+    const ratio = asset.width / asset.height;
+    const fmts = R().list("formats", (f) => f.platform === ch.platform && f.kind === "organiczny" && String(f.type || "").toLowerCase().includes(String(v.format || "").toLowerCase()) && f.width && f.height);
+    if (fmts.length && !fmts.some((f) => Math.abs(ratio - f.width / f.height) < 0.02)) {
+      out.push(`Proporcje ${asset.width}×${asset.height} nie odpowiadają formatom ${fmts.map((f) => f.ratio).join(", ")}: materiał może zostać przycięty.`);
+    }
+    if (["Reels", "Stories"].includes(v.format) && ratio >= 1) out.push("Reels i Stories wymagają materiału pionowego.");
+    if (asset.type === "image" && Math.min(asset.width, asset.height) < 600) out.push("Niska rozdzielczość: grafika może wyglądać nieostro.");
+    return out;
+  }
+
+  const engagement = (r) => {
+    if (!r || !r.reach) return null;
+    const sum = ["reactions", "comments", "shares", "saves"].reduce((s, k) => s + (Number(r[k]) || 0), 0);
+    return sum / r.reach;
+  };
+
+  const approval = () => !!R().settings().approvalEnabled;
+  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
+    weekAlerts, rhythmGaps, needsAttention, fileChecks, engagement };
+})();
