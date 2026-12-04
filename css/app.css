@@ -93,6 +93,7 @@ h1, h2, h3, h4 { margin: 0; font-weight: 400; }
 .app.rail-collapsed .rbtext { display: none; }
 .ritem.grpitem { font-weight: 500; font-size: 14px; }
 .ritem.grpitem.on { font-weight: 600; }
+.rail .ritem:not(.grpitem) .rlabel { font-weight: 600; }
 .rbadge.soft { background: var(--on-plum); color: var(--plum); }
 .rplanned { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; border: 1px solid rgba(255, 255, 255, .45); border-radius: 8px; padding: 1px 6px; opacity: .85; white-space: nowrap; }
 .app.rail-collapsed .rplanned { display: none; }
@@ -563,7 +564,7 @@ dialog::backdrop { background: rgba(30, 10, 24, .45); }
   .crumb { font-family: var(--serif); font-size: 18px; color: var(--plum); flex: 1; }
   .crumb b { color: var(--plum); font-weight: 400; }
   .view { padding-bottom: 96px; }
-  .syncbadge { bottom: 74px; left: 10px; }
+  .syncbadge { bottom: 74px; left: 10px; right: auto; }
   .bnav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; height: calc(62px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--card); border-top: 1px solid var(--line); }
   .bnav button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--muted); position: relative; }
   .bnav button svg { width: 21px; height: 21px; }
@@ -1031,7 +1032,7 @@ body { font-size: 16px; }
 .authbox { width: min(420px, 100%); display: flex; flex-direction: column; gap: 14px; }
 .authbox h1 { font-family: var(--serif); font-size: 32px; font-weight: 500; margin: 0; }
 .autherr { margin: 0; color: var(--urgent-ink, #8E2433); background: var(--urgent-bg, #F4D9DC); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
-.syncbadge { position: fixed; left: 14px; bottom: 12px; z-index: 900; font-size: 12.5px; padding: 4px 12px; border-radius: 999px; background: var(--card, #FFFBF8); border: 1px solid var(--line, #E7D9D2); color: var(--muted, #6B5663); box-shadow: 0 2px 8px rgba(59, 21, 49, .08); max-width: min(520px, calc(100vw - 28px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.syncbadge { position: fixed; right: 16px; bottom: 12px; z-index: 900; font-size: 12.5px; padding: 4px 12px; border-radius: 999px; background: var(--card, #FFFBF8); border: 1px solid var(--line, #E7D9D2); color: var(--muted, #6B5663); box-shadow: 0 2px 8px rgba(59, 21, 49, .08); max-width: min(520px, calc(100vw - 28px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .syncbadge.saving { color: var(--warn-ink, #6F4A0B); }
 .syncbadge.error { color: var(--urgent-ink, #8E2433); background: var(--urgent-bg, #F4D9DC); }
 .authshow { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); cursor: pointer; }
@@ -1054,6 +1055,7 @@ body { font-size: 16px; }
   .drail { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
 }
 @media (max-width: 1100px) { .dtwo, .dtwo-b { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1750px) { .dtwo:not(.dtwo-b) { grid-template-columns: minmax(0, 1fr); } }
 /* kafelki liczb: biała karta z paskiem koloru znaczenia (czerwony = po terminie, teal = do publikacji, bursztyn = do uzupełnienia, śliwka = reszta) */
 .ptiles.dash { margin: 0; gap: 14px; }
 .ptile { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 16px 18px 16px 22px; min-height: 0; gap: 0; box-shadow: none; }
