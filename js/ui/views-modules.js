@@ -375,7 +375,7 @@
           <td>${U.num(x.r.reach)}</td><td>${U.num(x.r.impressions)}</td><td>${U.num(x.r.reactions)}</td><td>${U.num(x.r.comments)}</td><td>${U.num(x.r.shares)}</td><td>${U.num(x.r.clicks)}</td><td><b>${fmtPct(x.er)}</b></td></tr>`).join("")}
         </tbody></table></div></section>` : "";
 
-    return U.head("Analityka", "Wyniki opublikowanych postów w czytelnej formie. Liczby wpisujesz ręcznie, np. z Meta Business Suite lub statystyk LinkedIna. Automatyczne pobieranie to Etap 3.", helpBtn)
+    return U.head("Analityka", "Wyniki opublikowanych postów w czytelnej formie. Liczby wpisujesz ręcznie albo wczytujesz z eksportu CSV z Meta Business Suite (Ustawienia > Dane i kopia). Automatyczne pobieranie to Etap 3.", helpBtn)
       + help
       + `<div class="filters"><label class="fsel"><span>Okres</span><select data-filter="${V}.m"><option value="30d" ${sel === "30d" || !/^\d{4}-\d{2}$/.test(sel) ? "selected" : ""}>Ostatnie 30 dni</option>${months.map(([m, l]) => `<option value="${m}" ${m === sel ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>`
       + (src ? `<p class="muted small asrc">Źródło danych: ${esc(src)}. To wartości łączne od publikacji do dnia pobrania danych.</p>` : "")
@@ -612,7 +612,7 @@
       + `<div class="grid2"><section class="card"><h2>Kopia zapasowa</h2><p class="small">Plik JSON z postami, wersjami, historią, tematami, zadaniami, kampaniami i ustawieniami. <b>Nie zawiera plików z Biblioteki materiałów.</b></p>
           <div class="btnrow"><button class="btn primary" data-act="data-export">Pobierz kopię</button><label class="btn">Przywróć z kopii<input type="file" accept="application/json,.json" hidden data-act-change="data-import"></label></div>
           <p class="muted small">Rozmiar danych: ${kb} KB.</p></section>
-        <section class="card"><h2>Import postów z Meta (CSV)</h2><p class="small">Wczytaj eksport z Meta Business Suite. Importuję temat, treść, datę, godzinę (przeliczoną z czasu Pacyfiku) i kanał jako opublikowane posty. Przed zapisem zobaczysz podgląd.</p>
+        <section class="card"><h2>Import postów z Meta (CSV)</h2><p class="small">Wczytaj eksport z Meta Business Suite. Importuję temat, treść, datę, godzinę (przeliczoną z czasu Pacyfiku) i kanał jako opublikowane posty. Opcjonalnie także wyniki (zasięg, wyświetlenia, reakcje, komentarze, udostępnienia, kliknięcia) do Analityki, także dla postów, które już są w aplikacji. Przed zapisem zobaczysz podgląd.</p>
           <div class="btnrow"><label class="btn primary">Wybierz pliki CSV<input type="file" accept=".csv,text/csv" multiple hidden data-act-change="meta-import-files"></label></div></section>
         <section class="card"><h2>Dane demonstracyjne</h2><p class="small">Przykładowe posty, tematy i zadanie (${demo}). Marki, kanały, filary, formaty i okazje zostają.</p>
           <div class="btnrow"><button class="btn" data-act="data-demo" ${demo ? "" : "disabled"}>Usuń dane demonstracyjne</button><button class="btn ghost danger" data-act="data-reset">Przywróć stan początkowy</button></div></section>
@@ -681,26 +681,36 @@ CT.actions["remote-migrate"] = () => {
   }
   function show() {
     const rows = resolved(); const todo = rows.filter((r) => r.channelId && !r.exists);
+    /* Wyniki: dla nowych postów (po wyborze kanału) i dla już istniejących. Tylko pozycje z wartościami łącznymi. */
+    const withRes = META.withResults ? rows.filter((r) => r.metrics && (r.exists || r.channelId)) : [];
+    const resNum = (r) => (r.metrics ? `${U.num(r.metrics.reach)} / ${U.num(r.metrics.impressions)} / ${U.num((r.metrics.reactions || 0) + (r.metrics.comments || 0) + (r.metrics.shares || 0))}` : "—");
     const pages = [...new Set(META.items.map((i) => i.page))];
     const chans = chOptions();
     const fileRows = META.files.map((f) => `<li><b>${esc(f.fileName)}</b>: ${f.error ? `<span class="warntext">${esc(f.error)}</span>` : `${f.items.length} ${U.plural(f.items.length, "post", "posty", "postów")}${f.skipped.length ? `, pominięte wiersze: ${f.skipped.length}` : ""}`}</li>`).join("");
     const map = pages.map((p) => `<tr><td>${esc(p)}</td><td><select data-meta-page="${esc(p)}"><option value="">Pomiń tę stronę</option>${chans.map((c) => `<option value="${esc(c.id)}"${META.map[p] === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></td></tr>`).join("");
     const shown = rows.slice(0, 60);
-    const list = shown.map((r) => `<tr class="${r.exists || !r.channelId ? "muted" : ""}"><td>${esc(r.date)} ${esc(r.time)}</td><td>${esc(R().chName(r.channelId) || "—")}</td><td>${esc(r.title)}</td><td>${esc(r.format)}</td><td>${r.exists ? "już jest" : r.channelId ? "nowy" : "bez kanału"}</td></tr>`).join("");
+    const list = shown.map((r) => `<tr class="${r.exists || !r.channelId ? "muted" : ""}"><td>${esc(r.date)} ${esc(r.time)}</td><td>${esc(R().chName(r.channelId) || "—")}</td><td>${esc(r.title)}</td><td>${esc(r.format)}</td><td>${r.exists ? "już jest" : r.channelId ? "nowy" : "bez kanału"}</td><td>${resNum(r)}</td></tr>`).join("");
     const d = U.dialog(`<h2>Import z Meta Business Suite</h2>
-      <p class="muted small">Importuję tylko: temat, treść, datę, godzinę i kanał. Godziny przeliczam z czasu Pacyfiku na warszawski. Wyników (zasięgu, reakcji) i grafik nie importuję.</p>
+      <p class="muted small">Importuję: temat, treść, datę, godzinę i kanał (godziny przeliczam z czasu Pacyfiku na warszawski) oraz, jeśli zaznaczysz, wyniki. Grafik nie importuję.</p>
+      <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0 10px"><input type="checkbox" data-meta-res ${META.withResults ? "checked" : ""}><span>Zaimportuj też wyniki do Analityki (zasięg, wyświetlenia, reakcje, komentarze, udostępnienia, kliknięcia). To wartości łączne od publikacji do dnia eksportu. Wyniki wpisane wcześniej ręcznie dla tego samego posta zostaną zastąpione.</span></label>
       <ul class="small">${fileRows}</ul>
       <h3>Strona w Meta → kanał w aplikacji</h3><table class="tbl compact"><tbody>${map}</tbody></table>
-      <h3>Posty (${rows.length})</h3><div style="max-height:260px;overflow:auto"><table class="tbl compact"><thead><tr><th>Termin</th><th>Kanał</th><th>Temat</th><th>Format</th><th></th></tr></thead><tbody>${list}</tbody></table></div>
+      <h3>Posty (${rows.length})</h3><div style="max-height:260px;overflow:auto"><table class="tbl compact"><thead><tr><th>Termin</th><th>Kanał</th><th>Temat</th><th>Format</th><th></th><th title="Zasięg / wyświetlenia / interakcje">Wyniki</th></tr></thead><tbody>${list}</tbody></table></div>
       ${rows.length > shown.length ? `<p class="muted small">…i ${rows.length - shown.length} więcej.</p>` : ""}
-      <div class="dfoot"><span class="grow"><small class="muted">Do zaimportowania: <b>${todo.length}</b>. Ten sam post nie zostanie dodany drugi raz.</small></span><button class="btn ghost" data-act="dlg-close">Anuluj</button><button class="btn primary" data-role="go" ${todo.length ? "" : "disabled"}>Zaimportuj ${todo.length}</button></div>`, { wide: true });
+      <div class="dfoot"><span class="grow"><small class="muted">Nowe posty: <b>${todo.length}</b>${META.withResults ? `, wyniki do zapisania: <b>${withRes.length}</b>` : ""}. Ten sam post nie zostanie dodany drugi raz.</small></span><button class="btn ghost" data-act="dlg-close">Anuluj</button><button class="btn primary" data-role="go" ${todo.length || withRes.length ? "" : "disabled"}>${todo.length ? `Zaimportuj ${todo.length}` : "Zapisz wyniki"}${todo.length && withRes.length ? ` i wyniki` : ""}</button></div>`, { wide: true });
+    const rc = d.querySelector("input[data-meta-res]"); if (rc) rc.addEventListener("change", () => { META.withResults = rc.checked; show(); });
     d.querySelectorAll("select[data-meta-page]").forEach((s) => s.addEventListener("change", () => { META.map[s.dataset.metaPage] = s.value; show(); }));
     const go = d.querySelector('[data-role="go"]');
     if (go) go.addEventListener("click", async () => {
-      const res = R().importMeta(todo.map((r) => ({ metaPostId: r.metaPostId, channelId: r.channelId, title: r.title, text: r.text, link: r.link, format: r.format, date: r.date, time: r.time, iso: r.iso })));
+      const res = todo.length ? R().importMeta(todo.map((r) => ({ metaPostId: r.metaPostId, channelId: r.channelId, title: r.title, text: r.text, link: r.link, format: r.format, date: r.date, time: r.time, iso: r.iso }))) : { added: 0, existing: 0 };
+      /* Wyniki po dodaniu postów, żeby nowe wersje już istniały. */
+      const rr = withRes.length ? R().importMetaResults(withRes.map((r) => ({ metaPostId: r.metaPostId, metrics: r.metrics }))) : null;
       U.closeDialog();
       if (CT.remote && CT.remote.enabled()) { try { await CT.remote.flushNow(); } catch (e) { /* błąd pokaże wskaźnik zapisu */ } }
-      U.toast(`Zaimportowano ${res.added} ${U.plural(res.added, "post", "posty", "postów")}${res.existing ? `, pominięto istniejące: ${res.existing}` : ""}.`);
+      const parts = [];
+      if (todo.length) parts.push(`Zaimportowano ${res.added} ${U.plural(res.added, "post", "posty", "postów")}${res.existing ? `, pominięto istniejące: ${res.existing}` : ""}`);
+      if (rr) parts.push(`${todo.length ? "Wyniki" : "Wyniki"} zapisane: ${rr.saved}${rr.overwritten ? `, zastąpiono ręczne: ${rr.overwritten}` : ""}${rr.noPost ? `, bez posta: ${rr.noPost}` : ""}`);
+      U.toast(parts.join(". ") + ".");
       META = null;
     });
   }
@@ -713,7 +723,7 @@ CT.actions["remote-migrate"] = () => {
     if (!m.items.length) { U.dialog(`<h2>Import z Meta Business Suite</h2><p>Nie znalazłem postów do zaimportowania.</p><ul class="small">${results.map((r) => `<li>${esc(r.fileName)}: ${esc(r.error || "brak postów")}</li>`).join("")}</ul>`); return; }
     const chans = chOptions(); const map = {};
     [...new Set(m.items.map((i) => i.page))].forEach((p) => { map[p] = M().matchChannel(p, chans); });
-    META = { files: results, items: m.items, duplicates: m.duplicates, map };
+    META = { files: results, items: m.items, duplicates: m.duplicates, map, withResults: m.items.some((i) => i.metrics) };
     show();
   };
 })();

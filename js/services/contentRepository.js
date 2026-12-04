@@ -365,6 +365,29 @@ CT.repo = (() => {
     return { added, existing, noChannel };
   }
 
+  /* Wyniki z eksportu Meta (wartości łączne od publikacji) do istniejącej analityki. Dopasowanie po metaPostId wersji.
+     Nadpisuje tylko pola, które Meta podała (zapisania i puste pola zostają). Wynik z wcześniejszego importu Meta to nie „ręczny”,
+     więc licznik overwritten dotyczy tylko wartości wpisanych ręcznie. Jedna zmiana = jeden zapis. */
+  const META_SRC = "Eksport Meta Business Suite (CSV)";
+  function importMetaResults(items) {
+    let saved = 0; let noPost = 0; let overwritten = 0;
+    items.forEach((it) => {
+      const v = db.versions.find((x) => x.metaPostId === it.metaPostId);
+      if (!v || !it.metrics) { noPost++; return; }
+      const vals = {}; Object.entries(it.metrics).forEach(([k, n]) => { if (n != null) vals[k] = n; });
+      if (!Object.keys(vals).length) return;
+      let rec = db.analytics.find((a) => a.versionId === v.id);
+      if (rec && rec.source !== META_SRC && Object.keys(vals).some((k) => rec[k] != null && rec[k] !== vals[k])) overwritten++;
+      const extra = { channelId: v.channelId, period: (v.date || "").slice(0, 7), source: META_SRC };
+      if (rec) Object.assign(rec, vals, extra, { updatedAt: D.nowISO() });
+      else { rec = { id: uid("an"), versionId: v.id, ...vals, ...extra, createdAt: D.nowISO(), updatedAt: D.nowISO() }; db.analytics.push(rec); }
+      pushHist(v, ev("import_wynikow", "Zaimportowano wyniki z Meta Business Suite (wartości łączne)", null, it.metaPostId));
+      saved++;
+    });
+    if (saved) commit();
+    return { saved, noPost, overwritten };
+  }
+
   /* --- materiały --- */
   function addAsset(meta) { return add("assets", meta, "as"); }
   function assetUsage(aid) { return db.versions.filter((v) => (v.assetIds || []).includes(aid)); }
@@ -419,7 +442,7 @@ CT.repo = (() => {
   const writers = { add, update, remove, setSettings, createPost, savePost, deletePost, addVersion, duplicateVersion, deleteVersion,
     moveVersion, saveVersion, setStatus, sendForApproval, approve, requestChanges, markPublished, setPublishedUrl, setFeedOrder,
     applyFeedOrderToDates, schedule, setTemplate, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
-    markRead, markAllRead, importJSON, importMeta, clearDemo, resetAll };
+    markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll };
   const guarded = {};
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 

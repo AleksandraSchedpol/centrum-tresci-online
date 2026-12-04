@@ -1,5 +1,6 @@
 /* Import postów z eksportu CSV z Meta Business Suite.
-   Czyta tylko: identyfikator posta, nazwę strony, tytuł, opis, czas publikacji, link i typ. Wyników (zasięg, reakcje) nie importuje.
+   Czyta: identyfikator posta, nazwę strony, tytuł, opis, czas publikacji, link i typ oraz (opcjonalnie) wartości łączne wyników:
+   zasięg („Odbiorcy”), wyświetlenia, reakcje, komentarze, udostępnienia, kliknięcia. Wyniki tylko z wierszy „Cały okres”.
    Kolumna „Czas publikacji” jest w czasie Pacyfiku (America/Los_Angeles), nie warszawskim (kalibracja: film z 1.12.2026
    miał w pliku 07:00, a opublikowano go 16:00 w Warszawie). Przeliczamy przez UTC, żeby uwzględnić czas letni po obu stronach.
    Plik jest czytany w przeglądarce i nigdzie nie jest wysyłany; do bazy trafiają dopiero wybrane posty po zatwierdzeniu. */
@@ -50,11 +51,21 @@ CT.metaImport = (() => {
   const stripDia = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L");
   const norm = (s) => stripDia(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 
+  /* Wyniki posta. Tylko wartości łączne („Data” = „Cały okres”): przy rozbiciu na dni sumy byłyby niepełne, więc pomijamy.
+     Puste pole = brak danych (null), nie zero. „Odbiorcy” to zasięg, „Wyświetlenia” to wyświetlenia. Zapisania Meta nie podaje. */
+  const toNum = (s) => { const t = String(s == null ? "" : s).replace(/\s| /g, "").replace(",", "."); if (t === "" || !/^-?\d+(\.\d+)?$/.test(t)) return null; const n = Number(t); return n >= 0 ? Math.round(n) : null; };
+  function metricsOf(g, col) {
+    if (col.scope >= 0 && !/ca[łl]y okres/i.test(g(col.scope))) return null;
+    const m = { reach: toNum(g(col.reach)), impressions: toNum(g(col.impressions)), reactions: toNum(g(col.reactions)), comments: toNum(g(col.comments)), shares: toNum(g(col.shares)), clicks: toNum(g(col.clicks)) };
+    return Object.values(m).some((x) => x != null) ? m : null;
+  }
+
   /* Kolumny po nazwie (nagłówki są po polsku i różnią się między plikami). */
   function readMeta(text, fileName) {
     const rows = parseCSV(text); if (rows.length < 2) return { fileName, items: [], skipped: [], error: "Plik jest pusty." };
     const head = rows[0].map((h) => h.trim()); const ix = (name) => head.indexOf(name);
-    const col = { id: ix("Identyfikator posta"), page: ix("Nazwa strony"), title: ix("Tytuł"), desc: ix("Opis"), when: ix("Czas publikacji"), link: ix("Link bezpośredni"), type: ix("Typ posta"), dur: ix("Czas trwania (s)") };
+    const col = { id: ix("Identyfikator posta"), page: ix("Nazwa strony"), title: ix("Tytuł"), desc: ix("Opis"), when: ix("Czas publikacji"), link: ix("Link bezpośredni"), type: ix("Typ posta"), dur: ix("Czas trwania (s)"),
+      scope: ix("Data"), impressions: ix("Wyświetlenia"), reach: ix("Odbiorcy"), reactions: ix("Reakcje"), comments: ix("Komentarze"), shares: ix("Udostępnienia"), clicks: ix("Całkowita liczba kliknięć") };
     if (col.id < 0 || col.when < 0 || col.page < 0) return { fileName, items: [], skipped: [], error: "To nie wygląda na eksport postów z Meta Business Suite (brak kolumn: identyfikator, strona, czas publikacji)." };
     const items = []; const skipped = [];
     rows.slice(1).forEach((r, n) => {
@@ -63,7 +74,7 @@ CT.metaImport = (() => {
       if (!/^\d+$/.test(id)) { skipped.push({ row: n + 2, why: "brak identyfikatora posta" }); return; }
       const t = convertTime(g(col.when)); if (!t) { skipped.push({ row: n + 2, id, why: "nieczytelna data publikacji" }); return; }
       const title = g(col.title); const desc = g(col.desc);
-      items.push({ metaPostId: id, page: g(col.page), titleRaw: title, descRaw: desc, link: g(col.link), type: g(col.type), duration: Number(g(col.dur)) || 0, when: g(col.when), ...t, file: fileName });
+      items.push({ metaPostId: id, page: g(col.page), titleRaw: title, descRaw: desc, link: g(col.link), type: g(col.type), duration: Number(g(col.dur)) || 0, when: g(col.when), ...t, file: fileName, metrics: metricsOf(g, col) });
     });
     return { fileName, items, skipped };
   }
@@ -92,7 +103,12 @@ CT.metaImport = (() => {
   /* Łączy pozycje z kilku plików: ten sam identyfikator = jeden post (późniejszy plik nadpisuje wcześniejszy). */
   function merge(results) {
     const map = new Map(); let dup = 0;
-    results.forEach((r) => r.items.forEach((it) => { if (map.has(it.metaPostId)) dup++; map.set(it.metaPostId, it); }));
+    /* Wartości łączne rosną w czasie, więc z dwóch plików bierzemy wyniki z większą liczbą wyświetleń (nowszy eksport). */
+    results.forEach((r) => r.items.forEach((it) => {
+      const old = map.get(it.metaPostId);
+      if (old) { dup++; const keep = old.metrics && (!it.metrics || (old.metrics.impressions || 0) > (it.metrics.impressions || 0)); if (keep) it = { ...it, metrics: old.metrics }; }
+      map.set(it.metaPostId, it);
+    }));
     return { items: [...map.values()].sort((a, b) => a.iso.localeCompare(b.iso)), duplicates: dup };
   }
   /* Dopasowanie nazwy strony z Meta do kanału aplikacji (platforma Facebook, nazwa zawiera nazwę strony). */

@@ -301,7 +301,7 @@
   function isDirty(v) { const d = vDraft(v); return !!d && differs(d.vals, v); }
   const inConflict = (v) => { const d = vDraft(v); return !!d && !!d.conflict; };
   const CONFLICT_MSG = "Najpierw rozstrzygnij szkic: zachowaj go albo odrzuć (komunikat w karcie wersji).";
-  const HIST_LABELS = { utworzenie_posta: "Utworzenie posta", import_meta: "Import z Meta", utworzenie_wersji: "Utworzenie wersji", edycja_posta: "Edycja posta", edycja_tresci: "Edycja treści",
+  const HIST_LABELS = { utworzenie_posta: "Utworzenie posta", import_meta: "Import z Meta", import_wynikow: "Import wyników z Meta", utworzenie_wersji: "Utworzenie wersji", edycja_posta: "Edycja posta", edycja_tresci: "Edycja treści",
     zmiana_materialow: "Zmiana materiałów", szablon_grafiki: "Szablon grafiki", zmiana_daty: "Zmiana daty", zmiana_godziny: "Zmiana godziny", zmiana_kanalu: "Zmiana kanału",
     wyslano_do_akceptacji: "Wysłano do akceptacji", zatwierdzono: "Zatwierdzono", poprawki: "Zgłoszono poprawki", komentarz: "Komentarz",
     komentarz_rozwiazany: "Komentarz rozwiązany", komentarz_otwarty: "Komentarz otwarty ponownie", zmiana_statusu: "Zmiana statusu",
