@@ -236,7 +236,7 @@
           </div></article>`).join("") : `<p class="muted small">Brak pomysłów.</p>`}</section>`;
     };
     const seg = (m, l) => `<button class="seg${tr === m ? " on" : ""}" data-act="video-track" data-mode="${m}">${l}</button>`;
-    return U.head("Wideo Content", "Dwa tory produkcji: nagrania własne i wideo generowane przez AI. Nazwy narzędzi AI służą organizacji pracy: aplikacja nie łączy się z ich API.")
+    return U.head("Wideo", "Dwa tory produkcji: nagrania własne i wideo generowane przez AI. Nazwy narzędzi AI służą organizacji pracy: aplikacja nie łączy się z ich API.")
       + `<div class="toolbar"><div class="segs">${seg("both", "Oba tory")}${seg("inhouse", "In-house")}${seg("ai", "AI Video")}</div></div>`
       + `<div class="vcols ${tr}">${tr !== "ai" ? col("inhouse", "In-house") : ""}${tr !== "inhouse" ? col("ai", "AI Video") : ""}</div>`;
   };

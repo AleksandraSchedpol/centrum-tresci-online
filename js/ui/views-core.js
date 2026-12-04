@@ -148,26 +148,29 @@
         </tbody></table></details>`;
 
     return `<section class="dash-hero">
+        <p class="dash-meta">Tydzień ${D.fmtDay(ws)} – ${D.fmtFull(we)} <span class="sep"></span> Filtr: <b>${esc(filterLabel)}</b></p>
         <h1 class="dash-title">${greet}</h1>
         <p class="dash-sum">${esc(summary)}</p>
-        <p class="dash-meta">Tydzień ${D.fmtDay(ws)} – ${D.fmtFull(we)} <span class="sep"></span> Filtr: <b>${esc(filterLabel)}</b></p>
         <div class="quick">${quick}${R().settings().hideHowto ? `<button class="btn ghost small" data-act="howto-show">Jak to działa</button>` : ""}</div>
       </section>
       ${howto()}
-      ${startCard}
-      <div class="dash-mid">${dashTiles()}${workflowCard()}</div>
-      <div class="dash2"><div>${todoCard}</div><div class="dash2-side">${mixCard}${bestCard}</div></div>
-      ${weekCard}<div class="dash2"><div>${nextCard}</div><div class="dash2-side">${awaitCard}</div></div>${extras}`;
+      <div class="dwrap"><div class="dcol">
+        ${dashTiles()}
+        <div class="dtwo${startCard ? "" : " one"}">${startCard}${workflowCard()}</div>
+        ${weekCard}
+        <div class="dtwo dtwo-b">${nextCard}${awaitCard}</div>
+        ${extras}
+      </div><aside class="drail" aria-label="Na teraz">${todoCard}${mixCard}${bestCard}</aside></div>`;
   };
   CT.actions["dash-week"] = (el) => { const s = U.state; s.calMode = "week"; s.calWeek = D.weekStart(el.dataset.day); s.calStatus = ""; CT.go("studio/harmonogram"); };
 
   /* Workflow: ile wersji kanałowych jest na którym etapie (wykres słupkowy). Liczone z danych, kliknięcie otwiera listę. */
   const WF = [
-    ["dodania", "Do dodania", "sam temat: brak tekstu i grafiki", "var(--bad)"],
-    ["uzupelnienia", "Do uzupełnienia", "jest część treści, brakuje tekstu, grafiki, filaru lub tytułu", "var(--warn)"],
-    ["gotowe", "Gotowe do zaplanowania", "komplet, czeka na oznaczenie jako zaplanowane", "var(--ok)"],
-    ["zaplanowane", "Zaplanowane", "czeka na publikację", "#2E7D74"],
-    ["opublikowane", "Opublikowane w tym miesiącu", "potwierdzone publikacje", "var(--plum)"],
+    ["dodania", "Do dodania", "sam temat, bez tekstu i grafiki", "var(--bad)"],
+    ["uzupelnienia", "Do uzupełnienia", "brak tekstu, grafiki lub filaru", "var(--warn)"],
+    ["gotowe", "Gotowe do zaplanowania", "komplet treści", "var(--ok)"],
+    ["zaplanowane", "Zaplanowane", "czeka na publikację", "#7A3B69"],
+    ["opublikowane", "Opublikowane", "w tym miesiącu", "var(--plum)"],
   ];
   function workflowCard() {
     const ym = D.today().slice(0, 7);
@@ -181,8 +184,9 @@
     return `<section class="card wfcard"><div class="cardhead"><h2>Workflow</h2><span class="muted small">Liczone w wersjach kanałowych, z filtrem kanału z panelu.</span></div>
       <p class="wfsum">${esc(sum)}</p>
       <div class="wfrows">${WF.map(([k, label, sub, color]) => `<button type="button" class="wfrow" data-act="dash-stage" data-stage="${k}" aria-label="${esc(label)}: ${n[k]}. Otwórz listę.">
-        <span class="wfl"><b>${esc(label)}</b><small>${esc(k === "zaplanowane" && gapsInPlanned ? `${sub}, w tym z brakami: ${gapsInPlanned}` : sub)}</small></span>
-        <span class="wfbar" aria-hidden="true"><i style="width:${Math.round((n[k] / max) * 100)}%;background:${color}${n[k] ? "" : ";display:none"}"></i></span><b class="wfn">${n[k]}</b></button>`).join("")}</div></section>`;
+        <i class="wfdot" style="background:${color}" aria-hidden="true"></i>
+        <span class="wfl"><b>${esc(label)}</b></span><b class="wfn">${String(n[k]).padStart(2, "0")}</b>
+        <small class="wfsub">${esc(k === "zaplanowane" && gapsInPlanned ? `${sub}, z brakami: ${gapsInPlanned}` : sub)}</small></button>`).join("")}</div></section>`;
   }
   CT.actions["dash-stage"] = (el) => {
     const k = el.dataset.stage;

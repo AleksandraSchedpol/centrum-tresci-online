@@ -509,7 +509,7 @@
   CT.views["ai/asystent"] = () => {
     const fx = [["Generator pomysłów", "Propozycje tematów na podstawie filarów, okazji i Księgi marek."], ["Generator postów", "Szkic tekstu wersji kanałowej z tematu i celu."],
       ["Adaptacja do kanałów", "Jedna treść przepisana na Facebook, Instagram i LinkedIn."], ["CTA i hashtagi", "Warianty wezwań do działania i zestawy hashtagów."],
-      ["Scenariusze Reels i wideo", "Scenariusz z listą ujęć do modułu Wideo Content."], ["Prompty do grafiki i wideo", "Prompty do narzędzi AI zgodne z zasadami marki."]];
+      ["Scenariusze Reels i wideo", "Scenariusz z listą ujęć do modułu Wideo."], ["Prompty do grafiki i wideo", "Prompty do narzędzi AI zgodne z zasadami marki."]];
     return U.head("AI Content Assistant", "Moduł planowany. W Etapie 1 aplikacja nie łączy się z żadnym modelem AI, więc niczego tu nie generuje.")
       + `<div class="notice">Gdy moduł zostanie podłączony, będzie korzystał z Księgi marek, filarów i Banku tematów. Do tego czasu treści przygotowujesz w karcie posta.</div>`
       + `<div class="pillgrid">${fx.map(([t, d]) => `<div class="card planned"><h3>${esc(t)}</h3><p class="small">${esc(d)}</p><span class="tag">Planowane</span></div>`).join("")}</div>`;
@@ -517,7 +517,7 @@
 
   /* ================= USTAWIENIA ================= */
   const BRAND_FIELDS = [{ k: "name", label: "Nazwa", req: true }, { k: "color", label: "Kolor", type: "color" }, { k: "active", label: "Marka aktywna", type: "checkbox" }, { k: "description", label: "Krótki opis", type: "textarea", wide: true, rows: 2 }];
-  CT.views["ustawienia/marki"] = () => U.head("Marki", "Dodawanie, edycja i dezaktywacja marek. Zasady komunikacji edytujesz w Brand Center.", `<button class="btn primary" data-act="brand-new">Dodaj markę</button>`)
+  CT.views["ustawienia/marki"] = () => U.head("Marki", "Dodawanie, edycja i dezaktywacja marek. Zasady komunikacji edytujesz w module Marka.", `<button class="btn primary" data-act="brand-new">Dodaj markę</button>`)
     + `<div class="tblwrap"><table class="tbl"><thead><tr><th>Marka</th><th>Kanały</th><th>Status</th></tr></thead><tbody>${R().list("brands").map((b) => `<tr class="click" data-act="brand-edit" data-id="${b.id}"><td><span class="swatch" style="background:${b.color}"></span><b>${esc(b.name)}</b></td><td>${R().list("channels", (c) => c.brandId === b.id).map((c) => esc(c.name)).join(", ")}</td><td>${b.active === false ? "Nieaktywna" : "Aktywna"}</td></tr>`).join("")}</tbody></table></div>`;
   CT.actions["brand-new"] = () => U.openForm({ title: "Nowa marka", fields: BRAND_FIELDS, values: { active: true, color: "#7A2040" }, onSave: (v) => R().add("brands", { ...v, character: "", audience: "", tone: "", values: "", rules: "", banned: "", links: "" }, "br") });
   CT.actions["brand-edit"] = (el) => { const b = R().get("brands", el.dataset.id); U.openForm({ title: "Edytuj markę", fields: BRAND_FIELDS, values: b, onSave: (v) => R().update("brands", b.id, v),

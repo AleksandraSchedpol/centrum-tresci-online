@@ -15,22 +15,22 @@ CT.config = {
 
   /* Struktura zakładek: grupa (górny pasek) → zakładki (drugi pasek). */
   nav: [
-    { id: "dashboard", label: "Dashboard", tabs: [["start", "Przegląd"], ["briefing", "Poranny briefing"]] },
+    { id: "dashboard", label: "Dziś", tabs: [["start", "Przegląd"], ["briefing", "Poranny briefing"]] },
     { id: "studio", label: "Content Studio", tabs: [
       ["harmonogram", "Harmonogram"], ["posty", "Karty postów"], ["feed", "Podgląd feedu"],
       ["biblioteka", "Biblioteka materiałów"], ["tematy", "Bank tematów"], ["archiwum", "Archiwum"] ] },
-    { id: "wideo", label: "Wideo Content", tabs: [["produkcja", "Produkcja wideo"]] },
+    { id: "wideo", label: "Wideo", tabs: [["produkcja", "Produkcja wideo"]] },
     { id: "newsletter", label: "Newslettery", tabs: [
       ["plan", "Plan wysyłek"], ["tematy", "Bank tematów"], ["grafiki", "Grafiki"], ["statystyki", "Statystyki"], ["listy", "Listy"] ] },
-    { id: "brand", label: "Brand Center", tabs: [
+    { id: "brand", label: "Marka", tabs: [
       ["marki", "Księga marek"], ["filary", "Filary komunikacji"], ["formaty", "Biblioteka formatów"],
       ["szablony", "Szablony grafik"], ["okazje", "Kalendarz okazji"], ["konkurencja", "Konkurencja"] ] },
     { id: "workspace", label: "Workspace", tabs: [
       ["akceptacje", "Akceptacje"], ["zadania", "Zadania"], ["komentarze", "Komentarze"],
       ["historia", "Historia działań"], ["powiadomienia", "Powiadomienia"] ] },
-    { id: "performance", label: "Performance", tabs: [
-      ["analityka", "Analityka"], ["raporty", "Raporty"], ["reklamy", "Reklamy i kampanie"], ["budzety", "Budżety"] ] },
-    { id: "ai", label: "AI Assistant", tabs: [["asystent", "Asystent treści"]] },
+    { id: "performance", label: "Analityka", tabs: [
+      ["analityka", "Przegląd"], ["raporty", "Raporty"], ["reklamy", "Reklamy i kampanie"], ["budzety", "Budżety"] ] },
+    { id: "ai", label: "Asystent AI", tabs: [["asystent", "Asystent treści"]] },
     { id: "ustawienia", label: "Ustawienia", tabs: [
       ["marki", "Marki"], ["kanaly", "Kanały i rytm"], ["uzytkownicy", "Użytkownicy i role"],
       ["statusy", "Statusy"], ["powiadomienia", "Powiadomienia i briefing"], ["dane", "Dane i kopia"] ] },
@@ -54,7 +54,7 @@ CT.config = {
     { id: "do_akceptacji", label: "Do akceptacji", color: "#C4861C", stored: true },
     { id: "poprawki", label: "Poprawki", color: "#C23B4B", stored: true },
     { id: "zatwierdzony", label: "Zatwierdzony", color: "#4C8B5E", stored: true },
-    { id: "zaplanowany", label: "Zaplanowany", color: "#2E7D74", stored: true, hint: "Zaplanowany w Meta Business Suite lub na LinkedIn" },
+    { id: "zaplanowany", label: "Zaplanowany", color: "#7A3B69", stored: true, hint: "Zaplanowany w Meta Business Suite lub na LinkedIn" },
     { id: "do_opublikowania", label: "Do opublikowania", color: "#D29A2E", derived: true },
     { id: "opublikowany", label: "Opublikowany", color: "#3B1531", stored: true },
     { id: "opozniony", label: "Opóźniony", color: "#9E2430", derived: true },
