@@ -56,6 +56,7 @@
     const tabLabel = cur.tab ? ((g.tabs || []).find((t) => t[0] === cur.tab) || [])[1] : "Karta posta";
     const remote = CT.remote && CT.remote.enabled(); const email = remote && CT.remote.email ? CT.remote.email() : "";
     const who = email || R().userLabel(R().role()) || "Konto";
+    const keepBadge = document.getElementById("syncbadge"); /* wskaźnik zapisu jest trwały: przenosimy go do nowego paska */
     document.getElementById("topbar").innerHTML = `
       <button class="btn small railtoggle" data-act="rail-open" aria-label="Pokaż menu">Menu</button>
       <div class="crumb">${esc(g.label || "")}${tabLabel ? ` › <b>${esc(tabLabel)}</b>` : ""}</div>${CT.config.preview ? `<span class="tag" title="Dane testowe, zapisywane tylko w Twojej przeglądarce">Podgląd</span>` : ""}
@@ -68,6 +69,8 @@
         <div class="acctmenu" role="menu" hidden><div class="who">${esc(who)}</div>
           <button role="menuitem" data-act="go" data-route="workspace/powiadomienia">Powiadomienia</button>
           <button role="menuitem" data-act="go" data-route="ustawienia/dane">Dane i kopia</button>${remote ? `<button role="menuitem" data-act="remote-signout" title="Zapisze zmiany i zakończy sesję">Wyloguj</button>` : ""}</div></div>`;
+    const acct = document.querySelector("#topbar .acct");
+    if (keepBadge && acct) acct.parentNode.insertBefore(keepBadge, acct);
   }
   function renderBnav(cur) {
     const ids = ["dashboard", "studio", "newsletter", "performance"]; const short = { dashboard: "Dziś", studio: "Studio", newsletter: "Newslettery", performance: "Analityka" };

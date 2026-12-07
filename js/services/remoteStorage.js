@@ -269,9 +269,11 @@ CT.remote = (() => {
   function paintBadge() {
     if (!enabled()) return;
     let b = document.getElementById("syncbadge");
-    if (!b) { b = document.createElement("div"); b.id = "syncbadge"; b.className = "syncbadge"; b.setAttribute("role", "status"); document.body.appendChild(b); }
+    if (!b) { b = document.createElement("div"); b.id = "syncbadge"; b.className = "syncbadge"; b.setAttribute("role", "status");
+      const acct = document.querySelector("#topbar .acct"); /* w górnym pasku, przed menu konta; przy braku paska (np. ekran logowania) na dole */
+      if (acct) acct.parentNode.insertBefore(b, acct); else document.body.appendChild(b); }
     const txt = status === "saving" ? "Zapisuję w Supabase…" : status === "error" ? `Błąd zapisu, ponawiam (${pending()}). ${lastError}` : "Zapisano w Supabase";
-    b.textContent = txt; b.className = `syncbadge ${status}`;
+    b.textContent = txt; b.title = txt; b.className = `syncbadge ${status}`;
   }
 
   return { enabled, boot, current, save, localSummary, migrateLocal, flushNow, pending, onStatus: (f) => { subs.add(f); return () => subs.delete(f); },

@@ -168,16 +168,15 @@
   const WF = [
     ["dodania", "Do dodania", "sam temat, bez tekstu i grafiki", "var(--bad)"],
     ["uzupelnienia", "Do uzupełnienia", "brak tekstu, grafiki lub filaru", "var(--warn)"],
-    ["gotowe", "Gotowe do zaplanowania", "komplet treści", "var(--ok)"],
-    ["zaplanowane", "Zaplanowane", "czeka na publikację", "#7A3B69"],
+    ["gotowe", "Gotowe do zaplanowania", "komplet, jeszcze bez planu", "var(--ok)"],
+    ["zaplanowane", "Zaplanowane", "komplet treści, czeka na publikację", "#7A3B69"],
     ["opublikowane", "Opublikowane", "w tym miesiącu", "var(--plum)"],
   ];
   function workflowCard() {
     const ym = D.today().slice(0, 7);
     const vs = R().list("versions", (v) => RL().inFilter(v));
     const n = {}; WF.forEach((w) => { n[w[0]] = 0; });
-    let gapsInPlanned = 0;
-    vs.forEach((v) => { const s = RL().stage(v); if (!s) return; if (s === "opublikowane" && !v.date.startsWith(ym)) return; n[s]++; if (s === "zaplanowane" && RL().todo(v).length) gapsInPlanned++; });
+    vs.forEach((v) => { const s = RL().stage(v); if (!s) return; if (s === "opublikowane" && !v.date.startsWith(ym)) return; n[s]++; });
     const total = WF.reduce((a, w) => a + n[w[0]], 0); const max = Math.max(1, ...WF.map((w) => n[w[0]]));
     const work = n.dodania + n.uzupelnienia;
     const sum = !total ? "Brak wersji w obiegu." : work ? `${work} ${U.plural(work, "wersja wymaga", "wersje wymagają", "wersji wymaga")} pracy: ${n.dodania} do dodania, ${n.uzupelnienia} do uzupełnienia.` : "Wszystko w obiegu ma komplet treści.";
@@ -186,7 +185,7 @@
       <div class="wfrows">${WF.map(([k, label, sub, color]) => `<button type="button" class="wfrow" data-act="dash-stage" data-stage="${k}" aria-label="${esc(label)}: ${n[k]}. Otwórz listę.">
         <i class="wfdot" style="background:${color}" aria-hidden="true"></i>
         <span class="wfl"><b>${esc(label)}</b></span><b class="wfn">${String(n[k]).padStart(2, "0")}</b>
-        <small class="wfsub">${esc(k === "zaplanowane" && gapsInPlanned ? `${sub}, z brakami: ${gapsInPlanned}` : sub)}</small></button>`).join("")}</div></section>`;
+        <small class="wfsub">${esc(sub)}</small></button>`).join("")}</div></section>`;
   }
   CT.actions["dash-stage"] = (el) => {
     const k = el.dataset.stage;

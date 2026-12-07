@@ -62,9 +62,11 @@ CT.rules = (() => {
   function stage(v) {
     if (v.status === "anulowany") return null;
     if (v.status === "opublikowany") return "opublikowane";
-    if (["zaplanowany", "zatwierdzony"].includes(v.status)) return "zaplanowane";
+    /* Etap wynika z kompletności treści, nie tylko ze statusu: wersja „zaplanowana” z samym tematem (data jest, tekstu i grafiki brak) to nadal „do dodania”. */
+    const planned = ["zaplanowany", "zatwierdzony"].includes(v.status);
     if (!(v.text && v.text.trim()) && !(v.assetIds && v.assetIds.length)) return "dodania";
-    return todo(v).length ? "uzupelnienia" : "gotowe";
+    if (todo(v).length) return "uzupelnienia";
+    return planned ? "zaplanowane" : "gotowe";
   }
   function issues(v) {
     const out = [];
