@@ -278,14 +278,13 @@
   /* ================= ZADANIA (formularz współdzielony) ================= */
   CT.forms.TASK_FIELDS = [
     { k: "title", label: "Tytuł", req: true, wide: true }, { k: "description", label: "Opis", type: "textarea", wide: true, rows: 2 },
-    { k: "status", label: "Status", type: "select", options: C.taskStatuses, req: true }, { k: "priority", label: "Priorytet", type: "select", options: C.priorities },
-    { k: "due", label: "Termin", type: "date" }, { k: "owner", label: "Odpowiedzialny", type: "select", options: () => U.opt.roles() },
+    { k: "status", label: "Status", type: "select", options: C.taskStatuses, req: true }, { k: "priority", label: "Priorytet", type: "select", options: C.taskPriorities },
+    { k: "due", label: "Termin zakończenia", type: "date" }, { k: "eta", label: "Nowy termin zakończenia", type: "date" }, { k: "owner", label: "Odpowiedzialny", type: "select", options: () => U.opt.roles() },
     { k: "brandId", label: "Marka", type: "select", options: () => U.opt.brands() }, { k: "channelId", label: "Kanał", type: "select", options: () => U.opt.channels() },
     { k: "postId", label: "Powiązany post", type: "select", options: () => U.opt.posts() }, { k: "campaignId", label: "Powiązana kampania", type: "select", options: () => U.opt.campaigns() },
     { k: "assetId", label: "Powiązany materiał", type: "select", options: () => U.opt.assets() },
   ];
   CT.forms.task = (k, preset = {}) => U.openForm({ title: k ? "Edytuj zadanie" : "Nowe zadanie", fields: CT.forms.TASK_FIELDS,
-    values: k || { status: "do_zrobienia", priority: "sredni", owner: R().role(), brandId: RL().brandFilter() || "", channelId: RL().channelFilter() || "", ...preset },
-    onSave: (vals) => { if (k) R().update("tasks", k.id, vals); else R().add("tasks", vals, "tk"); U.toast("Zapisano zadanie."); },
-    onDelete: k ? () => R().remove("tasks", k.id) : null });
-})();
+    values: k || { status: "w_kolejce", priority: "C", owner: R().role(), brandId: RL().brandFilter() || "", channelId: RL().channelFilter() || "", ...preset },
+    onSave: (vals) => { R().saveTask(k ? k.id : null, vals); U.toast("Zapisano zadanie."); },
+    onDelete: k ? () => R().remove("tasks", k.id) : null });})();

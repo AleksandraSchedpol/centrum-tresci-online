@@ -178,14 +178,15 @@
     const V = "zadania"; const f = (k) => U.filterVal(V, k);
     const bf = RL().brandFilter();
     const open = r.q.get("task"); if (open && R().get("tasks", open) && !U.state.taskOpened) { U.state.taskOpened = open; setTimeout(() => CT.forms.task(R().get("tasks", open)), 0); }
-    const ks = R().list("tasks", (k) => (!bf || !k.brandId || k.brandId === bf) && (!f("brand") || k.brandId === f("brand")) && (!f("owner") || k.owner === f("owner")) && U.match(f("q"), k.title, k.description));
+    const ks = R().list("tasks", (k) => !k.archived && (!bf || !k.brandId || k.brandId === bf) && (!f("brand") || k.brandId === f("brand")) && (!f("owner") || k.owner === f("owner")) && U.match(f("q"), k.title, k.description));
     const t = D.today();
-    const cols = C.taskStatuses.filter(([s]) => f("showDone") === "1" || !["zakonczone", "anulowane"].includes(s));
+    const cols = C.taskStatuses.filter(([s]) => f("showDone") === "1" || s !== "wykonane");
+    const dueOf = RL().taskDue;
     return U.head("Zadania", "Zadania można powiązać z postem, kampanią lub materiałem. Zadania z terminem pojawiają się na Dashboardzie.", `<button class="btn primary" data-act="quick-task">Dodaj zadanie</button>`)
       + `<div class="filters">${U.filterSearch(V)}${bf ? "" : U.filterSelect(V, "brand", "Marka", U.opt.brands())}${U.filterSelect(V, "owner", "Odpowiedzialny", U.opt.roles())}${U.filterSelect(V, "showDone", "Zakończone", [["1", "Pokaż"]], "Ukryj")}</div>`
-      + `<div class="board">${cols.map(([s, l]) => { const items = ks.filter((k) => k.status === s).sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
-          return `<section class="bcol"><h3>${esc(l)} <span class="cnt">${items.length}</span></h3>${items.map((k) => `<button class="card tcard${k.due && k.due < t && !["zakonczone", "anulowane"].includes(k.status) ? " overdue" : ""}" data-act="task-edit" data-id="${k.id}">
-            <b>${esc(k.title)}</b><small>${[k.due ? "termin " + D.fmtDay(k.due) : "", U.label(C.priorities, k.priority), k.owner ? R().userLabel(k.owner) : ""].filter(Boolean).map(esc).join(", ")}</small>
+      + `<div class="board">${cols.map(([s, l]) => { const items = ks.filter((k) => k.status === s).sort((a, b) => (dueOf(a) || "9").localeCompare(dueOf(b) || "9"));
+          return `<section class="bcol"><h3>${esc(l)} <span class="cnt">${items.length}</span></h3>${items.map((k) => `<button class="card tcard${dueOf(k) && dueOf(k) < t && RL().taskActive(k) ? " overdue" : ""}" data-act="task-edit" data-id="${k.id}">
+            <b>${esc(k.title)}</b><small>${[dueOf(k) ? "termin " + D.fmtDay(dueOf(k)) : "", U.label(C.taskPriorities, k.priority), k.owner ? R().userLabel(k.owner) : ""].filter(Boolean).map(esc).join(", ")}</small>
             ${k.postId && R().get("posts", k.postId) ? `<small>Post: ${esc(U.nameOf("posts", k.postId, "title"))}</small>` : ""}${k.campaignId && R().get("campaigns", k.campaignId) ? `<small>Kampania: ${esc(U.nameOf("campaigns", k.campaignId))}</small>` : ""}</button>`).join("") || `<p class="muted small">Brak</p>`}</section>`; }).join("")}</div>`;
   };
   CT.actions["task-edit"] = (el) => CT.forms.task(R().get("tasks", el.dataset.id));
@@ -224,7 +225,7 @@
     const live = [];
     vs.filter((v) => v.date === tm && !["zatwierdzony", "zaplanowany"].includes(v.status)).forEach((v) => live.push({ status: v.status, title: R().postTitle(v), sub: `${R().chName(v.channelId)}: publikacja jutro, post nie jest zatwierdzony`, route: `post/${v.postId}?v=${v.id}` }));
     vs.filter((v) => RL().isLate(v)).forEach((v) => live.push({ status: RL().displayStatus(v), title: R().postTitle(v), sub: `${R().chName(v.channelId)}: opóźnienie, termin ${D.fmtDay(v.date)}`, route: `post/${v.postId}?v=${v.id}` }));
-    R().list("tasks", (k) => k.due && k.due < t && !["zakonczone", "anulowane"].includes(k.status)).forEach((k) => live.push({ status: null, title: k.title, sub: `Zadanie po terminie (${D.fmtDay(k.due)})`, route: `workspace/zadania?task=${k.id}` }));
+    RL().tasksDueBy(D.addDays(t, -1)).forEach((k) => live.push({ status: null, title: k.title, sub: `Zadanie po terminie (${D.fmtDay(RL().taskDue(k))})`, route: `workspace/zadania?task=${k.id}` }));
     return U.head("Powiadomienia", `Powiadomienia w aplikacji dla roli: ${esc(R().userLabel())}. Wysyłka e-mail będzie możliwa w Etapie 3.`, ns.some((n) => !n.read) ? `<button class="btn" data-act="nt-all">Oznacz wszystkie jako przeczytane</button>` : "")
       + `<section class="card"><h2>Na teraz <span class="cnt">${live.length}</span></h2>${U.listItems(live, "Brak terminów wymagających reakcji.")}</section>`
       + `<section class="card"><h2>Zdarzenia</h2>${ns.length ? `<ul class="alist">${ns.map((n) => `<li class="${n.read ? "read" : "unread"}"><button data-act="nt-open" data-id="${n.id}"><i class="dot${n.read ? " hollow" : ""}" style="--s:var(--wine)"></i><span><b>${esc(n.text)}</b><small>${D.fmtTs(n.at)}</small></span></button></li>`).join("")}</ul>` : `<p class="muted small">Brak powiadomień.</p>`}</section>`;

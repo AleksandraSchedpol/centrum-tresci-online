@@ -95,8 +95,15 @@ CT.rules = (() => {
     return { kind: "version", id: v.id, date: v.date, status: displayStatus(v), title: R().postTitle(v),
       sub: `${ch ? ch.name : ""}, ${D.fmtDay(v.date)}${v.time ? " " + v.time : ""}. ${text}`, route: `post/${v.postId}?v=${v.id}` };
   }
+  /* Zadania: aktywne = nie w archiwum, W realizacji lub W kolejce (Pomysły i Wykonane nie alarmują).
+     Bieżący termin to nowy termin zakończenia (eta), a gdy go brak, termin zakończenia (due). */
+  const taskActive = (t) => !t.archived && ["w_realizacji", "w_kolejce"].includes(t.status);
+  const taskOpen = (t) => !t.archived && t.status !== "wykonane";
+  const taskDue = (t) => t.eta || t.due || "";
+  /* Aktywne zadania z terminem nie późniejszym niż `until` (bez filtra marki; filtr marki stosuje wywołujący). */
+  const tasksDueBy = (until) => R().list("tasks", (x) => taskActive(x) && taskDue(x) && taskDue(x) <= until);
   function tItem(t, text) {
-    return { kind: "task", id: t.id, date: t.due || "", status: null, title: t.title, sub: text, route: `workspace/zadania?task=${t.id}` };
+    return { kind: "task", id: t.id, date: taskDue(t), status: null, title: t.title, sub: text, route: `workspace/zadania?task=${t.id}` };
   }
 
   /* Alerty bieżącego tygodnia, liczone z rzeczywistych danych. */
@@ -121,9 +128,10 @@ CT.rules = (() => {
       const w = warnings(v);
       if (w.length) res.attention.push(vItem(v, w[0]));
     }
-    for (const k of R().list("tasks", (x) => x.due && !["zakonczone", "anulowane"].includes(x.status) && brandMatch(x.brandId))) {
-      if (k.due < t) res.late.push(tItem(k, `Zadanie po terminie (${D.fmtDay(k.due)})`));
-      else if (k.due <= we) res.attention.push(tItem(k, `Zadanie: termin ${D.fmtDay(k.due)}`));
+    for (const k of R().list("tasks", (x) => taskActive(x) && taskDue(x) && brandMatch(x.brandId))) {
+      const due = taskDue(k);
+      if (due < t) res.late.push(tItem(k, `Zadanie po terminie (${D.fmtDay(due)})`));
+      else if (due <= we) res.attention.push(tItem(k, `Zadanie: termin ${D.fmtDay(due)}`));
     }
     if (!channelFilter()) {
       for (const n of R().list("newsletters", (x) => x.date && !["wyslany", "anulowany"].includes(x.status))) {
@@ -228,6 +236,6 @@ CT.rules = (() => {
   };
 
   const approval = () => !!R().settings().approvalEnabled;
-  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
+  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
     weekAlerts, rhythmGaps, needsAttention, fileChecks, engagement };
 })();

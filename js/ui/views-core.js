@@ -30,8 +30,8 @@
       }
       if (kind) items.push({ kind, title: R().postTitle(v), reason, route: `post/${v.postId}?v=${v.id}`, date: v.date });
     });
-    R().list("tasks", (k) => k.due && k.due <= t && !["zakonczone", "anulowane"].includes(k.status) && RL().brandMatch(k.brandId))
-      .forEach((k) => items.push({ kind: "task", title: k.title, reason: `Termin ${D.fmtDay(k.due)}${k.due < t ? " (po terminie)" : ""}`, route: `workspace/zadania?task=${k.id}`, date: k.due }));
+    RL().tasksDueBy(t).filter((k) => RL().brandMatch(k.brandId))
+      .forEach((k) => { const due = RL().taskDue(k); items.push({ kind: "task", title: k.title, reason: `Termin ${D.fmtDay(due)}${due < t ? " (po terminie)" : ""}`, route: `workspace/zadania?task=${k.id}`, date: due }); });
     /* Wydania newsletterów (tylko bez filtra kanału, tak jak wcześniej w alertach tygodnia). */
     if (!RL().channelFilter()) {
       R().list("newsletters", (n) => n.date && !["wyslany", "anulowany"].includes(n.status)).forEach((n) => {
@@ -228,7 +228,7 @@
       late: vs.filter((v) => v.date < t),
       approvals: vs.filter((v) => v.status === "do_akceptacji"),
       fixes: vs.filter((v) => v.status === "poprawki"),
-      tasks: R().list("tasks", (k) => k.due && k.due <= t && !["zakonczone", "anulowane"].includes(k.status)),
+      tasks: RL().tasksDueBy(t),
       next2: vs.filter((v) => v.date > t && v.date <= t2),
       line,
     };
@@ -241,7 +241,7 @@
       if (s.scope && s.scope[k] === false) return "";
       const items = B[k];
       const html = k === "tasks"
-        ? U.listItems(items.map((x) => ({ status: null, title: x.title, sub: `Termin ${D.fmtDay(x.due)}`, route: `workspace/zadania?task=${x.id}` })), "Brak.")
+        ? U.listItems(items.map((x) => ({ status: null, title: x.title, sub: `Termin ${D.fmtDay(RL().taskDue(x))}`, route: `workspace/zadania?task=${x.id}` })), "Brak.")
         : U.listItems(items.map((v) => ({ status: RL().displayStatus(v), title: R().postTitle(v), sub: `${R().chName(v.channelId)}, ${D.fmtDay(v.date)}${v.time ? " " + v.time : ""}`, route: `post/${v.postId}?v=${v.id}` })), "Brak.");
       return `<section class="card"><h2>${esc(label)} <span class="cnt">${items.length}</span></h2>${html}</section>`;
     };
@@ -253,7 +253,7 @@
     const B = briefingData();
     const txt = [`Poranny briefing: ${D.fmtFull(D.today())}`, ""].concat(briefSecs().flatMap(([k, label]) => {
       const items = B[k]; if (!items.length) return [];
-      return [label + ":"].concat(items.map((x) => "- " + (k === "tasks" ? `${x.title} (termin ${D.fmtDay(x.due)})` : B.line(x))), [""]);
+      return [label + ":"].concat(items.map((x) => "- " + (k === "tasks" ? `${x.title} (termin ${D.fmtDay(RL().taskDue(x))})` : B.line(x))), [""]);
     })).join("\n");
     try { await navigator.clipboard.writeText(txt); U.toast("Skopiowano briefing."); } catch (e) { U.dialog(`<h2>Briefing</h2><textarea class="copybox" rows="16">${esc(txt)}</textarea>`); }
   };

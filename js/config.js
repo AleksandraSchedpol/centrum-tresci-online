@@ -68,7 +68,14 @@ CT.config = {
   ratios: ["9:16", "4:5", "1:1", "16:9", "1.91:1"],
   topicStatuses: [["nowy", "Nowy"], ["w_planie", "W planie"], ["wykorzystany", "Wykorzystany"], ["odlozony", "Odłożony"]],
   priorities: [["wysoki", "Wysoki"], ["sredni", "Średni"], ["niski", "Niski"]],
-  taskStatuses: [["do_zrobienia", "Do zrobienia"], ["w_trakcie", "W trakcie"], ["oczekuje", "Oczekuje"], ["zakonczone", "Zakończone"], ["anulowane", "Anulowane"]],
+  /* Zadania (model v2): statusy zapisywane; „Anulowane” to archiwum (pole archived), nie status. */
+  taskStatuses: [["w_realizacji", "W realizacji"], ["w_kolejce", "W kolejce"], ["pomysly", "Pomysły"], ["wykonane", "Wykonane"]],
+  taskPriorities: [["A+", "A+"], ["B", "B"], ["C", "C"], ["D", "D"]],
+  /* Mapowanie starych wartości (migracja zadań v2). */
+  taskLegacyStatus: { do_zrobienia: "w_kolejce", w_trakcie: "w_realizacji", oczekuje: "w_kolejce", zakonczone: "wykonane", anulowane: "w_kolejce" },
+  taskLegacyPriority: { wysoki: "B", sredni: "C", niski: "D" },
+  /* Listy zadań (grupy, marki zadań, kierunki, typy): domyślne wartości, rozszerzane przy imporcie i w Ustawieniach. */
+  taskListDefaults: { groups: [], brands: ["ONNINEN"], directions: [], types: [] },
   defaultVideoStatuses: ["Pomysł", "Do przygotowania", "Scenariusz", "Do nagrania", "W produkcji", "Do montażu", "Do akceptacji", "Poprawki", "Gotowe", "Wykorzystane"],
   videoTools: ["Kling", "Runway", "HeyGen", "Sora", "Inne"],
   campaignStatuses: [["plan", "Planowana"], ["akceptacja", "Do akceptacji"], ["aktywna", "Aktywna"], ["wstrzymana", "Wstrzymana"], ["zakonczona", "Zakończona"]],

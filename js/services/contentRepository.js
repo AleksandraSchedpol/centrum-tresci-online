@@ -64,6 +64,26 @@ CT.repo = (() => {
       CT.topicSeed().forEach((x) => { if (!db.topics.some((t) => t.id === x.id)) db.topics.push(x); });
       db.meta.topicsSeeded = true;
     }
+    /* Listy zadań: uzupełnij brakujące klucze. */
+    db.settings.taskLists = Object.assign(JSON.parse(JSON.stringify(CT.config.taskListDefaults)), db.settings.taskLists || {});
+    /* Zadania v2: jednorazowo (flaga meta.tasksV2), dawne wartości zostają w polu legacy. Powtórka niczego nie zmienia. */
+    if (!db.meta.tasksV2) {
+      const C = CT.config;
+      db.tasks = db.tasks.map((k) => {
+        const base = CT.mockData.taskCreate({});
+        const t = Object.assign(base, k);
+        const oldStatus = k.status, oldPrio = k.priority;
+        t.legacy = { status: oldStatus ?? null, priority: oldPrio ?? null };
+        t.status = C.taskLegacyStatus[oldStatus] || (C.taskStatuses.some((s) => s[0] === oldStatus) ? oldStatus : "w_kolejce");
+        t.priority = C.taskLegacyPriority[oldPrio] || (C.taskPriorities.some((p) => p[0] === oldPrio) ? oldPrio : "C");
+        if (oldStatus === "anulowane") t.archived = true;
+        if (!Array.isArray(t.history)) t.history = [];
+        if (oldStatus === "oczekuje") pushHist(t, ev("zmiana_statusu", "Dawny status: Oczekuje (teraz W kolejce)", "oczekuje", "w_kolejce"));
+        if (!Array.isArray(t.subtasks)) t.subtasks = [];
+        return t;
+      });
+      db.meta.tasksV2 = true;
+    }
     db.meta.schemaVersion = CT.config.schemaVersion;
   }
   function save() { db.meta.updatedAt = D.nowISO(); return CT.storage.save(db); }
@@ -436,13 +456,80 @@ CT.repo = (() => {
     db.notifications = [];
     commit();
   }
+  /* --- zadania (model v2) --- */
+  const TASK_FIELDS = ["title", "description", "status", "priority", "owner", "brandId", "channelId", "postId", "campaignId", "assetId",
+    "group", "taskBrand", "direction", "type", "hard", "partner", "requester", "www", "effort", "due", "eta", "planFrom", "planTo"];
+  const statusLabel = (s) => { const x = CT.config.taskStatuses.find((p) => p[0] === s); return x ? x[1] : s; };
+  /* Zapis zadania: zmiana terminu (due/eta) i netto zmiana statusu trafiają do historii (tylko dopisywanie).
+     Plan realizacji (planFrom/planTo) nie trafia do historii. */
+  function saveTask(id, vals) {
+    const cur = id ? get("tasks", id) : null;
+    const fields = {}; TASK_FIELDS.forEach((k) => { if (k in vals) fields[k] = vals[k]; });
+    if (cur) {
+      const prev = { status: cur.status, due: cur.due || "", eta: cur.eta || "" };
+      Object.assign(cur, fields, { updatedAt: D.nowISO() });
+      if (fields.status && prev.status !== cur.status) pushHist(cur, ev("zmiana_statusu", `Status: ${statusLabel(prev.status)} → ${statusLabel(cur.status)}`, prev.status, cur.status));
+      if (("due" in fields) && prev.due !== (cur.due || "")) pushHist(cur, ev("zmiana_terminu", "Termin zakończenia", prev.due, cur.due || ""));
+      if (("eta" in fields) && prev.eta !== (cur.eta || "")) pushHist(cur, ev("zmiana_nowego_terminu", "Nowy termin zakończenia", prev.eta, cur.eta || ""));
+      commit(); return cur;
+    }
+    const t = CT.mockData.taskCreate({ id: uid("tk"), ...fields });
+    pushHist(t, ev("utworzenie", "Utworzono zadanie"));
+    db.tasks.push(t); commit(); return t;
+  }
+  function findSub(list, sid) {
+    for (const s of list) { if (s.id === sid) return s; const r = findSub(s.children || [], sid); if (r) return r; }
+    return null;
+  }
+  function addSubtask(taskId, parentSubId, title) {
+    const t = get("tasks", taskId); if (!t || !String(title || "").trim()) return null;
+    const s = { id: uid("st"), title: String(title).trim(), done: false, planFrom: "", planTo: "", children: [] };
+    const parent = parentSubId ? findSub(t.subtasks, parentSubId) : null;
+    (parent ? parent.children : t.subtasks).push(s);
+    t.updatedAt = D.nowISO(); commit(); return s;
+  }
+  function updateSubtask(taskId, subId, patch) {
+    const t = get("tasks", taskId); const s = t && findSub(t.subtasks, subId); if (!s) return null;
+    ["title", "done", "planFrom", "planTo"].forEach((k) => { if (k in patch) s[k] = patch[k]; });
+    t.updatedAt = D.nowISO(); commit(); return s;
+  }
+  function removeSubtask(taskId, subId) {
+    const t = get("tasks", taskId); if (!t) return;
+    const strip = (a) => a.filter((s) => s.id !== subId).map((s) => ({ ...s, children: strip(s.children || []) }));
+    t.subtasks = strip(t.subtasks); t.updatedAt = D.nowISO(); commit();
+  }
+  function setTaskPlan(taskId, planFrom, planTo) {
+    const t = get("tasks", taskId); if (!t) return null;
+    t.planFrom = planFrom || ""; t.planTo = planTo || ""; t.updatedAt = D.nowISO(); commit(); return t;
+  }
+  function confirmTaskWeek(taskId) {
+    const t = get("tasks", taskId); if (!t) return null;
+    t.weekConfirmedAt = D.today(); t.updatedAt = D.nowISO(); commit(); return t;
+  }
+  function archiveTask(taskId, flag) {
+    const t = get("tasks", taskId); if (!t) return null;
+    t.archived = flag !== false; t.updatedAt = D.nowISO();
+    pushHist(t, ev(t.archived ? "archiwizacja" : "przywrocenie", t.archived ? "Przeniesiono do archiwum" : "Przywrócono z archiwum"));
+    commit(); return t;
+  }
+  function addTaskNote(taskId, text) {
+    const t = get("tasks", taskId); if (!t || !String(text || "").trim()) return null;
+    pushHist(t, ev("wpis_reczny", String(text).trim())); t.updatedAt = D.nowISO(); commit(); return t;
+  }
+  /* Dopisuje wartość do listy zadań (grupy, marki zadań, kierunki, typy), jeśli jej jeszcze nie ma. */
+  function ensureTaskListValue(list, value) {
+    const v = String(value || "").trim(); if (!v) return;
+    const tl = db.settings.taskLists; tl[list] = tl[list] || [];
+    if (!tl[list].some((x) => x.toLowerCase() === v.toLowerCase())) { tl[list].push(v); commit(); }
+  }
   function resetAll() { db = CT.mockData.create(); migrate(); loadHooks.forEach((f) => { try { f(); } catch (e) { console.error(e); } }); commit(); }
 
   /* Każda operacja zapisu najpierw sprawdza, czy karta jest aktualna. Odczyty działają zawsze. */
   const writers = { add, update, remove, setSettings, createPost, savePost, deletePost, addVersion, duplicateVersion, deleteVersion,
     moveVersion, saveVersion, setStatus, sendForApproval, approve, requestChanges, markPublished, setPublishedUrl, setFeedOrder,
     applyFeedOrderToDates, schedule, setTemplate, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
-    markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll };
+    markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
+    saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue };
   const guarded = {};
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 

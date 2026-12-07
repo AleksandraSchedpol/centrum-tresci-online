@@ -9,6 +9,7 @@ CT.mockData = {
       approvalEnabled: false,
       users: { smm: "Social Media Manager", przelozony: "Przełożony" },
       statusOverrides: {},
+      taskLists: JSON.parse(JSON.stringify(CT.config.taskListDefaults)),
       videoStatuses: CT.config.defaultVideoStatuses.slice(),
       briefing: { enabled: false, time: "08:15", days: [1, 2, 3, 4, 5], recipient: "", onlyAlerts: false,
         scope: { today: true, confirm: true, late: true, approvals: true, fixes: true, tasks: true, next2: true } },
@@ -50,6 +51,16 @@ CT.mockData = {
       t(3, "Stories z ankietą", "9:16", [], "pomysl", "canva", "Pytanie do obserwujących, dwa warianty odpowiedzi."),
       t(4, "LinkedIn: jedna liczba, jedno zdanie", "1.91:1", [], "pomysl", "affinity", "Duża liczba i krótki komentarz."),
     ];
+  },
+  /* Zadanie (model v2) z wartościami domyślnymi wszystkich pól. subtasks: [{id,title,done,planFrom,planTo,children:[]}]. */
+  taskCreate(o) {
+    const now = CT.dates.nowISO();
+    return Object.assign({
+      id: "", createdAt: now, updatedAt: now, title: "", description: "", status: "w_kolejce", archived: false, priority: "C",
+      owner: "smm", brandId: "", channelId: "", postId: "", campaignId: "", assetId: "",
+      group: "", taskBrand: "", direction: "", type: "", hard: false, partner: "", requester: "", www: "", effort: null,
+      due: "", eta: "", planFrom: "", planTo: "", weekConfirmedAt: "", subtasks: [], history: [], legacy: null,
+    }, o);
   },
   create() {
     const D = CT.dates;
@@ -136,11 +147,11 @@ CT.mockData = {
       ver("vr_demo4", "ps_demo3", "ch_sp_li", d(3), "szkic", "Post", ""),
     ];
     const tasks = [
-      base({ id: "tk_demo1", demo: true, title: "Przygotować grafiki do karuzeli Top 5", description: "", status: "w_trakcie", priority: "wysoki", due: d(0), owner: "smm", brandId: "br_schedpol", channelId: "ch_sp_fb", postId: "ps_demo1", campaignId: "", assetId: "" }),
+      this.taskCreate({ id: "tk_demo1", demo: true, title: "Przygotować grafiki do karuzeli Top 5", status: "w_realizacji", priority: "B", due: d(0), owner: "smm", brandId: "br_schedpol", channelId: "ch_sp_fb", postId: "ps_demo1" }),
     ];
 
     return {
-      meta: { schemaVersion: CT.config.schemaVersion, createdAt: now, updatedAt: now },
+      meta: { schemaVersion: CT.config.schemaVersion, createdAt: now, updatedAt: now, tasksV2: true },
       settings: this.defaultSettings(),
       brands, channels, pillars, topics, posts, versions, comments: [], assets: [], videos: [], tasks, campaigns: [],
       formats, events, competitors: [], gfxTemplates: this.gfxTemplateSeed(now), analytics: [], notifications: [], newsletters: [], nlLists: [],
