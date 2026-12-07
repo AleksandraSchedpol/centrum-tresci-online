@@ -83,6 +83,16 @@ CT.repo = (() => {
         return t;
       });
       db.meta.tasksV2 = true;
+    } else {
+      /* Zadania zapisane wcześniej w modelu v2: uzupełnij pola dodane później. */
+      const base = CT.mockData.taskCreate({});
+      db.tasks.forEach((t) => { Object.keys(base).forEach((k) => { if (!(k in t)) t[k] = base[k]; }); });
+    }
+    /* Listy zadań: jednorazowo dołącz wartości domyślne (grupy, marki zadań, kierunki, typy, kanały). */
+    if (!db.meta.taskListsV2) {
+      const tl = db.settings.taskLists; const def = CT.config.taskListDefaults;
+      Object.keys(def).forEach((l) => { tl[l] = tl[l] || []; def[l].forEach((v) => { if (!tl[l].some((x) => x.toLowerCase() === v.toLowerCase())) tl[l].push(v); }); });
+      db.meta.taskListsV2 = true;
     }
     db.meta.schemaVersion = CT.config.schemaVersion;
   }
@@ -458,22 +468,27 @@ CT.repo = (() => {
   }
   /* --- zadania (model v2) --- */
   const TASK_FIELDS = ["title", "description", "status", "priority", "owner", "brandId", "channelId", "postId", "campaignId", "assetId",
-    "group", "taskBrand", "direction", "type", "hard", "partner", "requester", "www", "effort", "due", "eta", "planFrom", "planTo"];
+    "group", "taskBrand", "direction", "type", "salesChannel", "start", "hard", "partner", "requester", "www", "effort", "due", "eta", "planFrom", "planTo"];
   const statusLabel = (s) => { const x = CT.config.taskStatuses.find((p) => p[0] === s); return x ? x[1] : s; };
   /* Zapis zadania: zmiana terminu (due/eta) i netto zmiana statusu trafiają do historii (tylko dopisywanie).
      Plan realizacji (planFrom/planTo) nie trafia do historii. */
-  function saveTask(id, vals) {
+  const cleanSubs = (arr) => (Array.isArray(arr) ? arr : []).filter((s) => s && String(s.title || "").trim()).map((s) => ({
+    id: s.id || uid("st"), title: String(s.title).trim(), done: !!s.done, planFrom: s.planFrom || "", planTo: s.planTo || "", children: cleanSubs(s.children) }));
+  /* meta: { why, ok } – powód i zgoda przy zmianie nowego terminu; { note } – wpis ręczny do historii. */
+  function saveTask(id, vals, meta = {}) {
     const cur = id ? get("tasks", id) : null;
     const fields = {}; TASK_FIELDS.forEach((k) => { if (k in vals) fields[k] = vals[k]; });
+    if ("subtasks" in vals) fields.subtasks = cleanSubs(vals.subtasks);
     if (cur) {
       const prev = { status: cur.status, due: cur.due || "", eta: cur.eta || "" };
       Object.assign(cur, fields, { updatedAt: D.nowISO() });
       if (fields.status && prev.status !== cur.status) pushHist(cur, ev("zmiana_statusu", `Status: ${statusLabel(prev.status)} → ${statusLabel(cur.status)}`, prev.status, cur.status));
       if (("due" in fields) && prev.due !== (cur.due || "")) pushHist(cur, ev("zmiana_terminu", "Termin zakończenia", prev.due, cur.due || ""));
-      if (("eta" in fields) && prev.eta !== (cur.eta || "")) pushHist(cur, ev("zmiana_nowego_terminu", "Nowy termin zakończenia", prev.eta, cur.eta || ""));
+      if (("eta" in fields) && prev.eta !== (cur.eta || "")) pushHist(cur, { ...ev("zmiana_nowego_terminu", "Nowy termin zakończenia", prev.eta, cur.eta || ""), why: meta.why || "", ok: meta.ok || "" });
+      if (meta.note && String(meta.note).trim()) pushHist(cur, ev("wpis_reczny", String(meta.note).trim()));
       commit(); return cur;
     }
-    const t = CT.mockData.taskCreate({ id: uid("tk"), ...fields });
+    const t = CT.mockData.taskCreate({ id: uid("tk"), start: D.today(), ...fields });
     pushHist(t, ev("utworzenie", "Utworzono zadanie"));
     db.tasks.push(t); commit(); return t;
   }

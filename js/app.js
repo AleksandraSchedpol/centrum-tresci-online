@@ -32,6 +32,7 @@
     dashboard: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     studio: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
     newsletter: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
+    zadania: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 12.5l2.4 2.4 4.6-5.3"/>',
     workspace: '<path d="M9 6h10M9 12h10M9 18h10"/><path d="M4.5 6l1 1 2-2M4.5 12l1 1 2-2M4.5 18l1 1 2-2"/>',
     performance: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
     brand: '<path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/>',
@@ -41,7 +42,7 @@
     more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   };
   /* Kolejność w pasku bocznym: moduły, Zasoby, kanały, Ustawienia na dole. Trasy i config.nav bez zmian. */
-  const NAV_LAYOUT = { main: ["dashboard", "studio", "newsletter", "workspace", "performance"], res: ["brand", "wideo", "ai"] };
+  const NAV_LAYOUT = { main: ["dashboard", "zadania", "studio", "newsletter", "workspace", "performance"], res: ["brand", "wideo", "ai"] };
   const groupById = (id) => CT.config.nav.find((g) => g.id === id);
   /* Liczniki tylko tam, gdzie wymagają działania: Content Studio (wersje wymagające uwagi), Workspace (czeka na akceptację). */
   function groupBadge(id) {
@@ -96,7 +97,7 @@
     add("Materiały", R().list("assets", (a) => m(a.name, a.description, (a.tags || []).join(" "), a.license)).map((a) => ({ label: a.name, sub: [a.type, a.width ? `${a.width}×${a.height}` : ""].filter(Boolean).join(", "), go: () => { CT.go("studio/biblioteka"); CT.actions["asset-open"]({ dataset: { id: a.id } }); } })));
     add("Newslettery", R().list("newsletters", (n) => m(n.title, n.subject, n.preheader, n.content, n.notes)).map((n) => ({ label: n.title, sub: `${(R().get("nlLists", n.listId) || {}).name || "Newsletter"}, ${n.date ? D.fmtFull(n.date) : "bez daty"}`, go: () => CT.go(`newsletter/plan?nl=${n.id}`) })));
     add("Wideo", R().list("videos", (x) => m(x.title, x.hook, x.script, x.prompt)).map((x) => ({ label: x.title, sub: `${x.track === "ai" ? "AI Video" : "In-house"}, ${x.status}`, go: () => { CT.go("wideo/produkcja"); CT.forms.video(x); } })));
-    add("Zadania", R().list("tasks", (k) => m(k.title, k.description)).map((k) => ({ label: k.title, sub: U.label(CT.config.taskStatuses, k.status), go: () => { CT.go("workspace/zadania"); CT.forms.task(k); } })));
+    add("Zadania", R().list("tasks", (k) => m(k.title, k.description)).map((k) => ({ label: k.title, sub: U.label(CT.config.taskStatuses, k.status), go: () => { CT.go("zadania/lista"); CT.forms.task(k); } })));
     add("Kampanie", R().list("campaigns", (c) => m(c.name, c.goal, c.description)).map((c) => ({ label: c.name, sub: U.label(CT.config.campaignStatuses, c.status), go: () => { CT.go("performance/reklamy"); CT.forms.campaign(c); } })));
     add("Okazje", R().list("events", (e) => m(e.title, e.notes)).map((e) => ({ label: e.title, sub: D.fmtFull(e.date), go: () => CT.go("brand/okazje") })));
     add("Konkurencja", R().list("competitors", (c) => m(c.name, c.industry, c.observations, c.notes)).map((c) => ({ label: c.name, sub: c.industry || "", go: () => CT.go("brand/konkurencja") })));

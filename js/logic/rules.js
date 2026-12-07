@@ -102,8 +102,24 @@ CT.rules = (() => {
   const taskDue = (t) => t.eta || t.due || "";
   /* Aktywne zadania z terminem nie późniejszym niż `until` (bez filtra marki; filtr marki stosuje wywołujący). */
   const tasksDueBy = (until) => R().list("tasks", (x) => taskActive(x) && taskDue(x) && taskDue(x) <= until);
+  /* Podzadania: liście drzewa (zadanie bez dzieci liczy się jako jeden krok). */
+  const subLeaves = (list) => (list || []).flatMap((s) => ((s.children || []).length ? subLeaves(s.children) : [s]));
+  const subDone = (s) => ((s.children || []).length ? subLeaves(s.children).every((x) => x.done) : !!s.done);
+  const taskProgress = (t) => { const l = subLeaves(t.subtasks); return l.length ? { done: l.filter((x) => x.done).length, total: l.length } : null; };
+  /* Ile razy przesunięto termin (zdarzenia nowego terminu; stary wpis eta bez historii liczy się jako jedno). */
+  const taskMoves = (t) => Math.max((t.history || []).filter((e) => e.type === "zmiana_nowego_terminu" && e.to).length, t.eta ? 1 : 0);
+  const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00Z") - new Date(b + "T12:00:00Z")) / 864e5);
+  /* Alerty zadania: s=2 pilne, s=1 uwaga. Dotyczą tylko zadań aktywnych. */
+  function taskAlerts(t) {
+    const out = []; if (!taskActive(t)) return out;
+    const cur = taskDue(t); if (!cur) return out;
+    const d = dayDiff(cur, D.today()); const hd = t.hard ? " (nieprzekładalne)" : "";
+    if (d < 0) out.push({ s: 2, x: `${t.eta ? "Nowy termin minął " : "Termin minął "}${-d} dn. temu${hd}${t.eta ? "" : ", ustal nowy"}` });
+    else if (d <= 7) out.push({ s: 1, x: `Termin za ${d} dn.${hd}` });
+    return out;
+  }
   function tItem(t, text) {
-    return { kind: "task", id: t.id, date: taskDue(t), status: null, title: t.title, sub: text, route: `workspace/zadania?task=${t.id}` };
+    return { kind: "task", id: t.id, date: taskDue(t), status: null, title: t.title, sub: text, route: `zadania/lista?task=${t.id}` };
   }
 
   /* Alerty bieżącego tygodnia, liczone z rzeczywistych danych. */
@@ -236,6 +252,6 @@ CT.rules = (() => {
   };
 
   const approval = () => !!R().settings().approvalEnabled;
-  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
+  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
     weekAlerts, rhythmGaps, needsAttention, fileChecks, engagement };
 })();

@@ -31,7 +31,7 @@
       if (kind) items.push({ kind, title: R().postTitle(v), reason, route: `post/${v.postId}?v=${v.id}`, date: v.date });
     });
     RL().tasksDueBy(t).filter((k) => RL().brandMatch(k.brandId))
-      .forEach((k) => { const due = RL().taskDue(k); items.push({ kind: "task", title: k.title, reason: `Termin ${D.fmtDay(due)}${due < t ? " (po terminie)" : ""}`, route: `workspace/zadania?task=${k.id}`, date: due }); });
+      .forEach((k) => { const due = RL().taskDue(k); items.push({ kind: "task", title: k.title, reason: `Termin ${D.fmtDay(due)}${due < t ? " (po terminie)" : ""}`, route: `zadania/lista?task=${k.id}`, date: due }); });
     /* Wydania newsletterów (tylko bez filtra kanału, tak jak wcześniej w alertach tygodnia). */
     if (!RL().channelFilter()) {
       R().list("newsletters", (n) => n.date && !["wyslany", "anulowany"].includes(n.status)).forEach((n) => {
@@ -241,7 +241,7 @@
       if (s.scope && s.scope[k] === false) return "";
       const items = B[k];
       const html = k === "tasks"
-        ? U.listItems(items.map((x) => ({ status: null, title: x.title, sub: `Termin ${D.fmtDay(RL().taskDue(x))}`, route: `workspace/zadania?task=${x.id}` })), "Brak.")
+        ? U.listItems(items.map((x) => ({ status: null, title: x.title, sub: `Termin ${D.fmtDay(RL().taskDue(x))}`, route: `zadania/lista?task=${x.id}` })), "Brak.")
         : U.listItems(items.map((v) => ({ status: RL().displayStatus(v), title: R().postTitle(v), sub: `${R().chName(v.channelId)}, ${D.fmtDay(v.date)}${v.time ? " " + v.time : ""}`, route: `post/${v.postId}?v=${v.id}` })), "Brak.");
       return `<section class="card"><h2>${esc(label)} <span class="cnt">${items.length}</span></h2>${html}</section>`;
     };

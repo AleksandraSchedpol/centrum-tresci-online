@@ -16,6 +16,7 @@ CT.config = {
   /* Struktura zakładek: grupa (górny pasek) → zakładki (drugi pasek). */
   nav: [
     { id: "dashboard", label: "Dziś", tabs: [["start", "Przegląd social media"], ["briefing", "Poranny briefing"]] },
+    { id: "zadania", label: "Moje zadania", tabs: [["lista", "Lista zadań"]] },
     { id: "studio", label: "Content Studio", tabs: [
       ["harmonogram", "Harmonogram"], ["posty", "Karty postów"], ["feed", "Podgląd feedu"],
       ["biblioteka", "Biblioteka materiałów"], ["tematy", "Bank tematów"], ["archiwum", "Archiwum"] ] },
@@ -26,7 +27,7 @@ CT.config = {
       ["marki", "Księga marek"], ["filary", "Filary komunikacji"], ["formaty", "Biblioteka formatów"],
       ["szablony", "Szablony grafik"], ["okazje", "Kalendarz okazji"], ["konkurencja", "Konkurencja"] ] },
     { id: "workspace", label: "Workspace", tabs: [
-      ["akceptacje", "Akceptacje"], ["zadania", "Zadania"], ["komentarze", "Komentarze"],
+      ["akceptacje", "Akceptacje"], ["komentarze", "Komentarze"],
       ["historia", "Historia działań"], ["powiadomienia", "Powiadomienia"] ] },
     { id: "performance", label: "Analityka", tabs: [
       ["analityka", "Przegląd"], ["raporty", "Raporty"], ["reklamy", "Reklamy i kampanie"], ["budzety", "Budżety"] ] },
@@ -75,7 +76,14 @@ CT.config = {
   taskLegacyStatus: { do_zrobienia: "w_kolejce", w_trakcie: "w_realizacji", oczekuje: "w_kolejce", zakonczone: "wykonane", anulowane: "w_kolejce" },
   taskLegacyPriority: { wysoki: "B", sredni: "C", niski: "D" },
   /* Listy zadań (grupy, marki zadań, kierunki, typy): domyślne wartości, rozszerzane przy imporcie i w Ustawieniach. */
-  taskListDefaults: { groups: [], brands: ["ONNINEN"], directions: [], types: [] },
+  taskListDefaults: {
+    groups: ["Marketplace PL", "Marketplace export", "Markety DIY", "EmpCo", "Social media", "Newslettery", "Łazienka360", "Strony www i SEO", "PIM i dane produktowe"],
+    brands: ["Schedpol", "Schedline", "Firma Schedpol", "Inne / OEM", "Kompielka", "Aedler", "DIY / SIEĆ", "Łazienka360", "ONNINEN"],
+    directions: ["E-commerce", "POLSKA – Handel", "CENTRALE–KAM"],
+    types: ["Materiały ecommerce", "Social Media", "Newslettery", "www / SEO", "Marketplace", "PIM / dane"],
+    channels: ["Allegro", "Marketplace (inne)", "Facebook", "Instagram", "LinkedIn", "Newsletter", "Strona www", "Markety DIY", "Inne"],
+  },
+  taskPriorityNames: { "A+": "strategiczne", B: "2–5 dni", C: "2–4 tyg.", D: "rozwojowy" },
   defaultVideoStatuses: ["Pomysł", "Do przygotowania", "Scenariusz", "Do nagrania", "W produkcji", "Do montażu", "Do akceptacji", "Poprawki", "Gotowe", "Wykorzystane"],
   videoTools: ["Kling", "Runway", "HeyGen", "Sora", "Inne"],
   campaignStatuses: [["plan", "Planowana"], ["akceptacja", "Do akceptacji"], ["aktywna", "Aktywna"], ["wstrzymana", "Wstrzymana"], ["zakonczona", "Zakończona"]],

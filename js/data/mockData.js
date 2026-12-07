@@ -58,7 +58,7 @@ CT.mockData = {
     return Object.assign({
       id: "", createdAt: now, updatedAt: now, title: "", description: "", status: "w_kolejce", archived: false, priority: "C",
       owner: "smm", brandId: "", channelId: "", postId: "", campaignId: "", assetId: "",
-      group: "", taskBrand: "", direction: "", type: "", hard: false, partner: "", requester: "", www: "", effort: null,
+      group: "", taskBrand: "", direction: "", type: "", salesChannel: "", start: "", hard: false, partner: "", requester: "", www: "", effort: null,
       due: "", eta: "", planFrom: "", planTo: "", weekConfirmedAt: "", subtasks: [], history: [], legacy: null,
     }, o);
   },
@@ -151,7 +151,7 @@ CT.mockData = {
     ];
 
     return {
-      meta: { schemaVersion: CT.config.schemaVersion, createdAt: now, updatedAt: now, tasksV2: true },
+      meta: { schemaVersion: CT.config.schemaVersion, createdAt: now, updatedAt: now, tasksV2: true, taskListsV2: true },
       settings: this.defaultSettings(),
       brands, channels, pillars, topics, posts, versions, comments: [], assets: [], videos: [], tasks, campaigns: [],
       formats, events, competitors: [], gfxTemplates: this.gfxTemplateSeed(now), analytics: [], notifications: [], newsletters: [], nlLists: [],
