@@ -419,7 +419,7 @@ CT.repo = (() => {
   /* --- dane: kopia, import, czyszczenie --- */
   const exportJSON = () => JSON.stringify(db, null, 2);
   function importJSON(obj) {
-    if (!obj || !obj.meta || !Array.isArray(obj.posts) || !Array.isArray(obj.versions)) throw new Error("To nie jest kopia Centrum treści.");
+    if (!obj || !obj.meta || !Array.isArray(obj.posts) || !Array.isArray(obj.versions)) throw new Error("To nie jest kopia Centrum Digital Marketing.");
     db = obj; migrate();
     /* Nowy komplet danych: szkice porównujemy z nim jak po wczytaniu (konflikty przed zapisem). */
     loadHooks.forEach((f) => { try { f(); } catch (e) { console.error(e); } });

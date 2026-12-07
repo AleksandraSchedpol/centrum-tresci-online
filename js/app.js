@@ -82,7 +82,7 @@
   /* ---------- wyszukiwarka globalna (element trwały, przenoszony między renderami) ---------- */
   const gs = document.createElement("div");
   gs.className = "gsearch";
-  gs.innerHTML = `<input type="search" id="gs-input" placeholder="Szukaj wszystkiego" aria-label="Szukaj w całym centrum treści" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="gs-results"><kbd>Ctrl K</kbd><div class="gs-results" id="gs-results" role="listbox" hidden></div>`;
+  gs.innerHTML = `<input type="search" id="gs-input" placeholder="Szukaj wszystkiego" aria-label="Szukaj w całym Centrum Digital Marketing" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="gs-results"><kbd>Ctrl K</kbd><div class="gs-results" id="gs-results" role="listbox" hidden></div>`;
   const gsInput = gs.querySelector("input"); const gsBox = gs.querySelector(".gs-results");
   let gsItems = []; let gsActive = 0;
   function searchAll(raw) {
@@ -147,7 +147,7 @@
       return `<button class="ritem grpitem${on ? " on" : ""}" data-act="go" data-route="${g.id}/${g.tabs[0][0]}" title="${esc(g.label)}"${on ? ' aria-current="page"' : ""}>${svg(NAV_ICONS[id])}<span class="rlabel">${esc(g.label)}</span>${tail}</button>`;
     };
     const el = document.getElementById("rail");
-    el.innerHTML = `<div class="rtop"><a class="rbrand" href="#/dashboard/start" aria-label="Centrum treści: Dziś"><span class="rlogo">C</span><span class="rbtext"><b>Centrum treści</b><small>Schedpol · social media</small></span></a><button class="rcollapse" data-act="rail-collapse" aria-label="${s.railCollapsed ? "Rozwiń panel" : "Zwiń panel"}">${s.railCollapsed ? "›" : "‹"}</button><button class="rclose" data-act="rail-close" aria-label="Zamknij panel">×</button></div>
+    el.innerHTML = `<div class="rtop"><a class="rbrand" href="#/dashboard/start" aria-label="Centrum Digital Marketing: Dziś"><span class="rlogo">C</span><span class="rbtext"><b>Centrum Digital Marketing</b><small>Schedpol · digital marketing</small></span></a><button class="rcollapse" data-act="rail-collapse" aria-label="${s.railCollapsed ? "Rozwiń panel" : "Zwiń panel"}">${s.railCollapsed ? "›" : "‹"}</button><button class="rclose" data-act="rail-close" aria-label="Zamknij panel">×</button></div>
       <nav aria-label="Moduły">${NAV_LAYOUT.main.map(gitem).join("")}
       <div class="rhead">Zasoby</div>${NAV_LAYOUT.res.map(gitem).join("")}</nav>
       <div class="rsep"></div><div class="rhead">Kanały (filtr)</div>
@@ -205,7 +205,7 @@
     }
     if (focusFilter) { const el = view.querySelector(`[data-filter="${focusFilter.f}"]`); if (el) { el.focus(); try { if (focusFilter.s != null) el.setSelectionRange(focusFilter.s, focusFilter.s); } catch (e) {} } }
     setChromeH();
-    document.title = `${(CT.config.nav.find((g) => g.id === cur.group) || {}).label || "Centrum treści"}: Centrum treści social media`;
+    document.title = `${(CT.config.nav.find((g) => g.id === cur.group) || {}).label || "Centrum Digital Marketing"}: Centrum Digital Marketing`;
   };
 
   /* --- akcje panelu --- */

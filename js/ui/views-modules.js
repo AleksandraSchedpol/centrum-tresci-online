@@ -637,7 +637,7 @@
       rd.onload = () => {
         let obj;
         try { obj = JSON.parse(rd.result); } catch (e) { U.toast("Nie udało się przywrócić: plik nie jest poprawnym JSON."); return; }
-        if (!obj || !obj.meta || !Array.isArray(obj.posts) || !Array.isArray(obj.versions)) { U.toast("Nie udało się przywrócić: to nie jest kopia Centrum treści."); return; }
+        if (!obj || !obj.meta || !Array.isArray(obj.posts) || !Array.isArray(obj.versions)) { U.toast("Nie udało się przywrócić: to nie jest kopia Centrum Digital Marketing."); return; }
         /* Kopia bezpieczeństwa obecnych danych, zanim cokolwiek nadpiszemy. */
         if (!CT.config.preview) downloadJSON(`centrum-tresci-kopia-przed-przywroceniem-${D.today()}_${D.nowTime().replace(":", "-")}.json`);
         try { R().importJSON(obj); U.toast("Przywrócono dane z kopii. Kopia poprzednich danych jest w pobranych plikach."); }

@@ -56,7 +56,7 @@ CT.remote = (() => {
       if (!g) {
         g = document.createElement("div"); g.id = "authgate"; g.className = "authgate";
         g.innerHTML = `<form class="authbox card" id="authform" autocomplete="on">
-          <h1>Centrum treści</h1>
+          <h1>Centrum Digital Marketing</h1>
           <p class="muted small">Schedpol · planowanie i publikacja treści</p>
           <p>Zaloguj się, aby wejść do panelu.</p>
           <div class="field"><label for="auth-email">E-mail</label><input id="auth-email" type="email" autocomplete="username" required></div>
