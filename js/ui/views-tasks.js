@@ -29,13 +29,20 @@
     const c2 = eta ? `<div class="tkd"><small>Nowy termin zakończenia</small><b>${fd(eta)}</b><em class="${active ? cls(eta) : ""}">${rel(eta)}${due ? ` · przesunięty ${mv > 1 ? mv + "×" : "o " + RL().dayDiff(eta, due) + " dn."}` : ""}</em></div>` : "";
     return `<div class="tkds">${c1}${c2}</div>`;
   }
+  /* Odhaczenia na liście trafiają do szkicu st().lp[idZadania] (kopia drzewa podzadań); zapis dopiero po „Zapisz”. */
+  const lpView = (t) => { const l = st().lp; return l && l[t.id] ? Object.assign({}, t, { subtasks: l[t.id] }) : t; };
+  function lpBar() {
+    const n = Object.keys(st().lp || {}).length; if (!n) return "";
+    return `<div class="lpbar" role="status"><span>● Niezapisane zmiany w ${n} ${n === 1 ? "zadaniu" : "zadaniach"} (odhaczone podzadania)</span><span class="sp"></span><button class="btn small ghost" data-act="tk-lp-discard">Odrzuć</button><button class="btn small primary" data-act="tk-lp-save">Zapisz</button></div>`;
+  }
   function subRows(t, list, lvl) {
     return list.map((s) => {
       const done = RL().subDone(s); const p = (s.children || []).length ? RL().taskProgress({ subtasks: s.children }) : null;
-      return `<div class="tksub${done ? " done" : ""}${lvl ? " lv2" : ""}"><input type="checkbox" ${done ? "checked" : ""} data-act-change="tk-sub" data-id="${t.id}" data-sid="${s.id}" aria-label="${esc(s.title)}"><span>${esc(s.title)}</span>${p ? `<span class="tkpill">${p.done}/${p.total}</span>` : ""}</div>${subRows(t, s.children || [], lvl + 1)}`;
+      return `<div class="tksub${done ? " done" : ""}${lvl ? " lv2" : ""}"><input type="checkbox" ${done ? "checked" : ""} ${t.auto ? "disabled" : `data-act-change="tk-sub" data-id="${t.id}" data-sid="${s.id}"`} aria-label="${esc(s.title)}"><span>${esc(s.title)}</span>${p ? `<span class="tkpill">${p.done}/${p.total}</span>` : ""}</div>${subRows(t, s.children || [], lvl + 1)}`;
     }).join("");
   }
-  function row(t, by) {
+  function row(t0, by) {
+    const t = lpView(t0);
     const p = RL().taskProgress(t); const al = RL().taskAlerts(t).sort((a, b) => b.s - a.s);
     const open = st().open[t.id];
     const f = (l, v) => (v ? `<span class="tkf"><small>${l}</small>${esc(v)}</span>` : "");
@@ -46,7 +53,7 @@
         <div class="tkmeta">${t.priority ? `<span class="tkpr"><b style="background:${PCOL[t.priority]}">${esc(t.priority)}</b>${esc(C.taskPriorityNames[t.priority] || "")}</span>` : ""}${f("Marka", t.taskBrand)}${f("Kierunek", t.direction)}${f("Typ", t.type)}${f("Kanał", t.salesChannel)}${t.hard ? `<span class="tkhard" title="Termin nie może zostać przesunięty bez zgody zlecającego"><b>!</b>Nieprzekładalne bez zgody</span>` : ""}</div>
         ${al.length ? `<div class="tkal">${al.map((a) => `<span class="al s${a.s}">${a.s === 2 ? "⚠" : "●"} ${esc(a.x)}</span>`).join("")}</div>` : ""}</div>
       ${dateBlock(t)}</div>
-      ${open ? `<div class="tksd">${(t.subtasks || []).length ? subRows(t, t.subtasks, 0) : `<p class="muted small">Brak podzadań.</p>`}<div class="tkacts"><button class="btn small ghost" data-act="tk-open" data-id="${t.id}">Otwórz kartę zadania</button></div></div>` : ""}</div>`;
+      ${open ? `<div class="tksd">${(t.subtasks || []).length ? subRows(t, t.subtasks, 0) : `<p class="muted small">Brak podzadań.</p>`}<div class="tkacts"><button class="btn small ghost" data-act="tk-open" data-id="${t.id}">${t.auto ? "Otwórz post" : "Otwórz kartę zadania"}</button></div></div>` : ""}</div>`;
   }
   function focusStrip(all) {
     const items = all.filter((t) => t.status === "w_realizacji" && !t.archived && (t.hard || RL().taskAlerts(t).length))
@@ -74,27 +81,43 @@
       secs = C.taskStatuses.map(([k, l]) => ({ key: k, name: l, c: SCOL[k], it: live.filter((t) => t.status === k).sort(byDue) }));
     }
     if (showArch) secs.push({ key: "archiwum", name: "Archiwum", c: SCOL.archiwum, it: all.filter((t) => t.archived && match(t)).sort(byDue) });
+    const showPosts = f("pst") !== "0"; let postHidden = 0;
+    if (showPosts) {
+      const lim = D.addDays(D.today(), 14); const mine = RL().postTasks().filter(match);
+      const vis = s.pAll ? mine : mine.filter((t) => !t.due || t.due <= lim); postHidden = mine.length - vis.length;
+      if (vis.length || postHidden) secs.push({ key: "posty", name: "Z postów (automatyczne)", c: "#3C9AA0", it: vis });
+    }
     const seg = (k, l, cur) => `<button class="chip${cur === k ? " on" : ""}" data-act="tk-filter" data-key="by" data-val="${k}">${l}</button>`;
     const filters = `<div class="tkfl"><span>Pokaż:</span>${seg("status", "wg statusu", by)}${seg("grupa", "wg grup", by)}<span class="tksp">Priorytet:</span>`
       + C.taskPriorities.map(([p]) => `<button class="chip${prio === p ? " on" : ""}" data-act="tk-filter" data-key="pr" data-val="${prio === p ? "" : p}">${p}</button>`).join("")
       + `<button class="chip red${alertOnly ? " on" : ""}" data-act="tk-filter" data-key="alert" data-val="${alertOnly ? "" : "1"}">⚠ tylko pilne</button>`
-      + `<button class="chip${showArch ? " on" : ""}" data-act="tk-filter" data-key="arch" data-val="${showArch ? "" : "1"}">Archiwum</button>${U.filterSearch(V, "Szukaj zadań…")}</div>`;
+      + `<button class="chip${showArch ? " on" : ""}" data-act="tk-filter" data-key="arch" data-val="${showArch ? "" : "1"}">Archiwum</button><button class="chip${showPosts ? " on" : ""}" data-act="tk-filter" data-key="pst" data-val="${showPosts ? "0" : ""}">Z postów</button>${U.filterSearch(V, "Szukaj zadań…")}</div>`;
     const band = (x) => {
       const col = s.col[x.key]; const tot = x.it.reduce((a, t) => { const p = RL().taskProgress(t); return [a[0] + (p ? p.done : 0), a[1] + (p ? p.total : 0)]; }, [0, 0]);
-      return `<div class="tkband" style="--c:${x.c}"><button class="tkbh" data-act="tk-col" data-key="${esc(x.key)}" aria-expanded="${!col}"><span class="ar">${col ? "▶" : "▼"}</span><h2>${esc(x.name)}</h2><span class="cnt">${x.it.length}</span>${tot[1] ? `<span class="tkmeter"><i style="width:${(tot[0] / tot[1]) * 100}%"></i></span><small>${tot[0]} z ${tot[1]} kroków</small>` : ""}</button>${col ? "" : x.it.map((t) => row(t, by)).join("") || `<p class="muted small tkempty">Brak zadań dla wybranych filtrów.</p>`}</div>`;
+      return `<div class="tkband" style="--c:${x.c}"><button class="tkbh" data-act="tk-col" data-key="${esc(x.key)}" aria-expanded="${!col}"><span class="ar">${col ? "▶" : "▼"}</span><h2>${esc(x.name)}</h2><span class="cnt">${x.it.length}</span>${tot[1] ? `<span class="tkmeter"><i style="width:${(tot[0] / tot[1]) * 100}%"></i></span><small>${tot[0]} z ${tot[1]} kroków</small>` : ""}</button>${col ? "" : x.it.map((t) => row(t, by)).join("") || `<p class="muted small tkempty">Brak zadań dla wybranych filtrów.</p>`}${x.key === "posty" && !col ? `<p class="muted small tkempty">Wyliczane z postów, nie są zapisywane. Kroki odhaczają się same po uzupełnieniu posta. ${postHidden ? `<button class="btn small ghost" data-act="tk-pall">Pokaż jeszcze ${postHidden} z dalszym terminem</button>` : s.pAll ? `<button class="btn small ghost" data-act="tk-pall">Tylko do 14 dni</button>` : ""}</p>` : ""}</div>`;
     };
-    return U.head("Moje zadania", `${D.fmtFull(D.today())} · praca własna. Puste pola są ukryte; zadania z postów pojawią się tu automatycznie (Etap F).`, `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button><button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)
-      + (U.reviewBanner ? U.reviewBanner() : "") + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę z pliku CSV.", `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button> <button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`));
+    return U.head("Moje zadania", `${D.fmtFull(D.today())} · praca własna. Puste pola są ukryte; na dole zadania wyliczane z postów (tylko do odczytu).`, `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button><button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)
+      + (U.reviewBanner ? U.reviewBanner() : "") + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę z pliku CSV.", `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button> <button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)) + lpBar();
   };
   CT.actions["tk-toggle"] = (el) => { const s = st(); s.open[el.dataset.id] = !s.open[el.dataset.id]; CT.render(); };
   CT.actions["tk-col"] = (el) => { const s = st(); s.col[el.dataset.key] = !s.col[el.dataset.key]; CT.render(); };
   CT.actions["tk-filter"] = (el) => { U.state.filters[V] = U.state.filters[V] || {}; U.state.filters[V][el.dataset.key] = el.dataset.val; CT.render(); };
   CT.actions["tk-sub"] = (el) => {
     const t = R().get("tasks", el.dataset.id); if (!t) return;
+    const s = st(); s.lp = s.lp || {};
+    const copy = s.lp[t.id] || clone(t.subtasks || []);
     const find = (a, id) => { for (const x of a) { if (x.id === id) return x; const r = find(x.children || [], id); if (r) return r; } return null; };
-    const sub = find(t.subtasks, el.dataset.sid); if (!sub) return;
-    const v = el.checked; (sub.children || []).length ? RL().subLeaves(sub.children).forEach((l) => R().updateSubtask(t.id, l.id, { done: v })) : R().updateSubtask(t.id, sub.id, { done: v });
+    const sub = find(copy, el.dataset.sid); if (!sub) return;
+    const v = el.checked; (sub.children || []).length ? RL().subLeaves(sub.children).forEach((l) => { l.done = v; }) : (sub.done = v);
+    if (JSON.stringify(copy) === JSON.stringify(t.subtasks || [])) delete s.lp[t.id]; else s.lp[t.id] = copy;
+    CT.render();
   };
+  CT.actions["tk-lp-save"] = () => {
+    const s = st(); const ids = Object.keys(s.lp || {}); let n = 0;
+    ids.forEach((id) => { if (R().get("tasks", id)) { R().saveTask(id, { subtasks: s.lp[id] }); n++; } });
+    s.lp = {}; CT.render(); U.toast(`Zapisano zmiany w ${n} ${n === 1 ? "zadaniu" : "zadaniach"}.`);
+  };
+  CT.actions["tk-lp-discard"] = () => { st().lp = {}; CT.render(); };
   document.addEventListener("keydown", (e) => { const m = e.target.closest && e.target.closest(".tkm[data-act]"); if (m && e.target === m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); CT.actions["tk-toggle"](m); } });
 
   /* ---------- karta zadania ---------- */
@@ -102,6 +125,7 @@
   function openCard(id) {
     const t = R().get("tasks", id); if (!t) return;
     const s = st(); s.card = id; s.draft = clone(t); s.snap = JSON.stringify(s.draft); s.moveOpen = false; s.closing = false;
+    if (s.lp && s.lp[id]) { s.draft.subtasks = clone(s.lp[id]); delete s.lp[id]; } /* odhaczenia z listy przechodzą do szkicu karty */
     const d = U.dialog(`<div id="tkc"></div>`, { wide: true });
     d.classList.add("tkw");
     const x = d.querySelector(".dlg-x"); if (x) x.dataset.act = "tk-close";
@@ -109,7 +133,8 @@
     d.addEventListener("close", () => { d.classList.remove("tkw"); d.oncancel = null; const q = st(); q.card = null; q.draft = null; }, { once: true });
     renderCard();
   }
-  CT.actions["tk-open"] = (el) => openCard(el.dataset.id);
+  CT.actions["tk-open"] = (el) => { const id = el.dataset.id; if (id.startsWith("post:")) { const t = RL().postTasks().find((x) => x.id === id); if (t) CT.go(`post/${t.postId}?v=${t.versionId}`); return; } openCard(id); };
+  CT.actions["tk-pall"] = () => { const s = st(); s.pAll = !s.pAll; CT.render(); };
   CT.actions["tk-close"] = () => { if (dirty()) { st().closing = true; renderCard(); } else U.closeDialog(); };
   CT.actions["tk-close-force"] = () => U.closeDialog();
   CT.actions["tk-back"] = () => { st().closing = false; renderCard(); };

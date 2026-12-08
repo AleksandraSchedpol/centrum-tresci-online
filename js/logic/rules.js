@@ -135,6 +135,34 @@ CT.rules = (() => {
   const noPlanTasks = (a) => { const b = D.addDays(a, 6); return R().list("tasks", (t) => !t.archived && t.status === "w_realizacji" && !planHit(t, a, b) && !planSubs(t.subtasks, a, b).length); };
   /* Terminy zakończenia (bieżące) przypadające w tygodniu, zadania aktywne. */
   const weekDeadlines = (a) => { const b = D.addDays(a, 6); return R().list("tasks", (t) => taskActive(t) && taskDue(t) >= a && taskDue(t) <= b).sort((x, y) => taskDue(x).localeCompare(taskDue(y))); };
+  /* Zadania z postów (Etap F): WYLICZANE, nigdzie nie zapisywane. Jedno zadanie na post. Otwarte, dopóki któraś niezanulowana
+     wersja nie jest zaplanowana ani opublikowana. Kroki: tytuł i filar (raz na post), tekst, grafika i zaplanowanie (na wersję).
+     Zwracany obiekt ma kształt zadania, więc taskAlerts/taskProgress działają bez zmian. Opcjonalny filtr kanału z panelu. */
+  function postTasks() {
+    const out = [];
+    R().list("posts").forEach((p) => {
+      const vs = R().list("versions", (v) => v.postId === p.id && v.status !== "anulowany" && inFilter(v));
+      if (!vs.length) return;
+      const open = vs.filter((v) => !["zaplanowane", "opublikowane"].includes(stage(v)));
+      if (!open.length) return;
+      const subs = [];
+      if (!p.title || /^Bez tytułu/.test(p.title)) subs.push({ id: `${p.id}:title`, title: "Nadaj tytuł roboczy", done: false });
+      if (!p.pillarId) subs.push({ id: `${p.id}:pillar`, title: "Wybierz filar treści", done: false });
+      vs.forEach((v) => {
+        const ch = R().chName(v.channelId); const fin = FINAL.includes(v.status); const planned = fin || ["zaplanowane"].includes(stage(v));
+        subs.push({ id: `${v.id}:text`, title: `${ch}: tekst`, done: planned || !!(v.text && v.text.trim()) });
+        subs.push({ id: `${v.id}:gfx`, title: `${ch}: grafika`, done: planned || !!(v.assetIds && v.assetIds.length) });
+        subs.push({ id: `${v.id}:plan`, title: `${ch}: zaplanuj publikację`, done: planned });
+      });
+      const dates = open.map((v) => v.date).filter(Boolean).sort();
+      const due = dates[0] || "";
+      const started = open.some((v) => (v.text && v.text.trim()) || (v.assetIds && v.assetIds.length));
+      const near = due && dayDiff(due, D.today()) <= remindDays();
+      out.push({ id: "post:" + p.id, auto: true, postId: p.id, title: `Post: ${p.title || "Bez tytułu"}`, status: started || near ? "w_realizacji" : "w_kolejce",
+        due, eta: "", archived: false, priority: "", group: "Social media", subtasks: subs, history: [], versionId: open[0].id });
+    });
+    return out.sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
+  }
   /* Cotygodniowe potwierdzenie: W realizacji oraz W kolejce z terminem w ciągu 14 dni. Sprawdzone = potwierdzone od początku tego tygodnia. */
   const reviewable = () => R().list("tasks", (t) => !t.archived && (t.status === "w_realizacji" || (t.status === "w_kolejce" && taskDue(t) && dayDiff(taskDue(t), D.today()) <= 14)));
   const reviewed = (t) => !!t.weekConfirmedAt && t.weekConfirmedAt >= D.weekStart(D.today());
@@ -278,6 +306,6 @@ CT.rules = (() => {
   };
 
   const approval = () => !!R().settings().approvalEnabled;
-  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, planHit, weekWork, noPlanTasks, weekDeadlines, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
+  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
     weekAlerts, rhythmGaps, needsAttention, fileChecks, engagement };
 })();
