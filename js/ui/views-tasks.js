@@ -69,7 +69,7 @@
     const by = f("by") || "status"; const prio = f("pr"); const alertOnly = f("alert") === "1"; const showArch = f("arch") === "1";
     const all = R().list("tasks");
     const match = (t) => (!prio || t.priority === prio) && (!alertOnly || RL().taskAlerts(t).some((a) => a.s === 2))
-      && U.match(f("q"), t.title, t.description, t.group, t.taskBrand, t.partner);
+      && U.match(f("q"), t.title, t.description, t.group, t.taskBrand, t.partner, t.type, t.direction, t.salesChannel);
     const live = all.filter((t) => !t.archived && match(t));
     const byDue = (a, b) => (RL().taskDue(a) || "9").localeCompare(RL().taskDue(b) || "9");
     let secs;

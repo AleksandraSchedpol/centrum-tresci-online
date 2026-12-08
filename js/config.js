@@ -16,7 +16,7 @@ CT.config = {
   /* Struktura zakładek: grupa (górny pasek) → zakładki (drugi pasek). */
   nav: [
     { id: "dashboard", label: "Dziś", tabs: [["przeglad", "Przegląd"], ["start", "Przegląd social media"], ["zadania", "Przegląd zadań"], ["briefing", "Poranny briefing"]] },
-    { id: "zadania", label: "Moje zadania", tabs: [["lista", "Lista zadań"]] },
+    { id: "zadania", label: "Moje zadania", tabs: [["lista", "Lista zadań"], ["raport", "Raport zadań"]] },
     { id: "studio", label: "Content Studio", tabs: [
       ["harmonogram", "Harmonogram"], ["posty", "Karty postów"], ["feed", "Podgląd feedu"],
       ["biblioteka", "Biblioteka materiałów"], ["tematy", "Bank tematów"], ["archiwum", "Archiwum"] ] },
