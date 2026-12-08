@@ -118,6 +118,32 @@ CT.rules = (() => {
     else if (d <= 7) out.push({ s: 1, x: `Termin za ${d} dn.${hd}` });
     return out;
   }
+  /* Plan realizacji (planFrom/planTo) zadań i podzadań: co jest do pracy w danym tygodniu (a..b).
+     Plan nie jest terminem zakończenia. Wykonane podzadania nie wchodzą do planu. */
+  const planHit = (n, a, b) => !!n.planFrom && n.planFrom <= b && (n.planTo || n.planFrom) >= a;
+  function planSubs(list, a, b) { const out = []; (list || []).forEach((s) => { if (!RL_subDone(s) && planHit(s, a, b)) out.push(s); out.push(...planSubs(s.children, a, b)); }); return out; }
+  const RL_subDone = (s) => ((s.children || []).length ? subLeaves(s.children).every((x) => x.done) : !!s.done);
+  const STATUS_ORD = { w_realizacji: 0, w_kolejce: 1, pomysly: 2 };
+  /* Zadania z pracą zaplanowaną w tygodniu: [{ t, own, subs }], najpierw W realizacji, potem wg początku planu. */
+  function weekWork(a) {
+    const b = D.addDays(a, 6);
+    return R().list("tasks", (t) => !t.archived && t.status !== "wykonane").map((t) => ({ t, own: planHit(t, a, b), subs: planSubs(t.subtasks, a, b) }))
+      .filter((r) => r.own || r.subs.length)
+      .sort((p, q) => STATUS_ORD[p.t.status] - STATUS_ORD[q.t.status] || (p.t.planFrom || "9").localeCompare(q.t.planFrom || "9"));
+  }
+  /* W realizacji, ale bez planu na tydzień (ani zadanie, ani żadne podzadanie). */
+  const noPlanTasks = (a) => { const b = D.addDays(a, 6); return R().list("tasks", (t) => !t.archived && t.status === "w_realizacji" && !planHit(t, a, b) && !planSubs(t.subtasks, a, b).length); };
+  /* Terminy zakończenia (bieżące) przypadające w tygodniu, zadania aktywne. */
+  const weekDeadlines = (a) => { const b = D.addDays(a, 6); return R().list("tasks", (t) => taskActive(t) && taskDue(t) >= a && taskDue(t) <= b).sort((x, y) => taskDue(x).localeCompare(taskDue(y))); };
+  /* Cotygodniowe potwierdzenie: W realizacji oraz W kolejce z terminem w ciągu 14 dni. Sprawdzone = potwierdzone od początku tego tygodnia. */
+  const reviewable = () => R().list("tasks", (t) => !t.archived && (t.status === "w_realizacji" || (t.status === "w_kolejce" && taskDue(t) && dayDiff(taskDue(t), D.today()) <= 14)));
+  const reviewed = (t) => !!t.weekConfirmedAt && t.weekConfirmedAt >= D.weekStart(D.today());
+  /* Przypomnienie po otwarciu aplikacji: od wybranego dnia tygodnia (1 = poniedziałek) aż wszystko będzie sprawdzone. */
+  function reviewReminder() {
+    const items = reviewable(); const pend = items.filter((t) => !reviewed(t)).length; if (!pend) return null;
+    const day = (D.dow(D.today()) + 6) % 7 + 1; const from = Number((R().settings() || {}).taskReviewDay) || 1;
+    return day >= from ? { pending: pend, total: items.length } : null;
+  }
   function tItem(t, text) {
     return { kind: "task", id: t.id, date: taskDue(t), status: null, title: t.title, sub: text, route: `zadania/lista?task=${t.id}` };
   }
@@ -252,6 +278,6 @@ CT.rules = (() => {
   };
 
   const approval = () => !!R().settings().approvalEnabled;
-  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
+  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, planHit, weekWork, noPlanTasks, weekDeadlines, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
     weekAlerts, rhythmGaps, needsAttention, fileChecks, engagement };
 })();

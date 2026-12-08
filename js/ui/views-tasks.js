@@ -84,7 +84,7 @@
       return `<div class="tkband" style="--c:${x.c}"><button class="tkbh" data-act="tk-col" data-key="${esc(x.key)}" aria-expanded="${!col}"><span class="ar">${col ? "▶" : "▼"}</span><h2>${esc(x.name)}</h2><span class="cnt">${x.it.length}</span>${tot[1] ? `<span class="tkmeter"><i style="width:${(tot[0] / tot[1]) * 100}%"></i></span><small>${tot[0]} z ${tot[1]} kroków</small>` : ""}</button>${col ? "" : x.it.map((t) => row(t, by)).join("") || `<p class="muted small tkempty">Brak zadań dla wybranych filtrów.</p>`}</div>`;
     };
     return U.head("Moje zadania", `${D.fmtFull(D.today())} · praca własna. Puste pola są ukryte; zadania z postów pojawią się tu automatycznie (Etap F).`, `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button><button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)
-      + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę z pliku CSV.", `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button> <button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`));
+      + (U.reviewBanner ? U.reviewBanner() : "") + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę z pliku CSV.", `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button> <button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`));
   };
   CT.actions["tk-toggle"] = (el) => { const s = st(); s.open[el.dataset.id] = !s.open[el.dataset.id]; CT.render(); };
   CT.actions["tk-col"] = (el) => { const s = st(); s.col[el.dataset.key] = !s.col[el.dataset.key]; CT.render(); };

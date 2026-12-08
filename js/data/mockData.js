@@ -8,7 +8,7 @@ CT.mockData = {
       remindDays: 10,
       approvalEnabled: false,
       users: { smm: "Social Media Manager", przelozony: "Przełożony" },
-      statusOverrides: {},
+      statusOverrides: {}, taskReviewDay: 1,
       taskLists: JSON.parse(JSON.stringify(CT.config.taskListDefaults)),
       videoStatuses: CT.config.defaultVideoStatuses.slice(),
       briefing: { enabled: false, time: "08:15", days: [1, 2, 3, 4, 5], recipient: "", onlyAlerts: false,

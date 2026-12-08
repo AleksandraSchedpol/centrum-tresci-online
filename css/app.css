@@ -1193,3 +1193,41 @@ dialog.tkw { width: min(1080px, calc(100vw - 24px)); }
 .tkimp ul { margin: 6px 0 0 18px; padding: 0; }
 .tkmode { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; margin: 10px 0; display: grid; gap: 6px; }
 .tkmode label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+
+/* ===== Dziś: Przegląd i Przegląd zadań ===== */
+.ovrem { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+.ovpnl { margin-bottom: 14px; } .ovpnl h2 small, .sh small { font: 14px var(--sans); color: var(--muted); margin-left: 8px; }
+.sh { font: 400 26px var(--serif); color: var(--head); margin: 22px 0 10px; }
+.ovh2 { font: 400 18px var(--serif); color: var(--head); margin: 14px 0 8px; } .ovh2 small { font: 12.5px var(--sans); color: var(--muted); margin-left: 8px; }
+.ovwg { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.ovwc { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--c); border-radius: var(--r-md); padding: 12px 14px; }
+.ovwt { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; } .ovwt b { font-size: 15.5px; cursor: pointer; } .ovwt b:hover { text-decoration: underline; } .ovwt small { color: var(--muted); }
+.ovwr { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; background: var(--card-2); border-radius: 8px; padding: 7px 10px; margin-bottom: 6px; }
+.ovwr .lb { grid-row: 1; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--plum); font-weight: 700; } .ovwr b { font-size: 14px; }
+.ovwr .wd { grid-column: 1 / 3; font-size: 13px; } .ovdy { grid-column: 3; grid-row: 1 / 3; display: flex; gap: 2px; }
+.ovdy i { width: 17px; height: 17px; border-radius: 4px; background: var(--line-2); color: var(--muted); font: 600 9.5px/17px var(--sans); text-align: center; font-style: normal; } .ovdy i.on { background: var(--plum); color: #fff; }
+.ovdl { font-size: 12.5px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 6px; margin-top: 4px; } .ovdl b { color: var(--head); }
+.ovpg { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 6px 12px; }
+.ovp { display: flex; gap: 10px; align-items: flex-start; border-left: 4px solid var(--head); background: var(--card-2); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+.ovp.dlx { background: var(--rose); } .ovp .dd { flex: none; font-weight: 700; font-size: 13px; min-width: 62px; } .ovp b { font-size: 14px; } .ovp small { display: block; color: var(--muted); font-size: 12.5px; }
+.ovsrc { flex: none; font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; background: var(--rose); color: var(--wine); } .ovsrc.n { background: var(--t-lilac); color: var(--mauve); }
+.ovnop { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 13.5px; color: var(--muted); } .ovnop .chip { margin: 4px 6px 0 0; border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 3px 12px; cursor: pointer; font: 500 13px var(--sans); color: var(--ink); }
+.ovkpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 14px 0; }
+.ovkp { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--c, var(--plum)); border-radius: var(--r-md); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.ovkp small { font-size: 12.5px; font-weight: 600; color: var(--muted); } .ovkp b { font: 400 34px/1.1 var(--serif); color: var(--head); } .ovkp em { font-style: normal; font-size: 12.5px; color: var(--muted); }
+.ovkp .btn { margin-top: 8px; align-self: flex-start; } .ovkp.bad { border-top-color: var(--bad); } .ovkp.bad b { color: var(--bad); } .ovkp.warn { border-top-color: var(--warn); }
+.ovthree { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; } .ovthree .card + .card { margin-top: 0; }
+.ovbr { display: grid; grid-template-columns: minmax(110px, 150px) 1fr 28px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13.5px; } .ovbr b { text-align: right; }
+.ovmt { height: 8px; border-radius: 4px; background: var(--line-2); overflow: hidden; } .ovmt i { display: block; height: 100%; background: var(--ok); }
+.ovrhd { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; } .ovrhd h3 { font: 400 24px var(--serif); margin: 0; } .ovrhd .grow { flex: 1; }
+.ovrg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 12px; margin-top: 10px; }
+.ovrc { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--pc); border-radius: var(--r-md); padding: 14px 16px; } .ovrc.ok { opacity: .7 }
+.ovrh { display: flex; gap: 10px; justify-content: space-between; } .ovrh b { font-size: 16px; cursor: pointer; margin-right: 8px; } .ovrh small { color: var(--muted); margin-right: 8px; } .ovok { color: var(--ok); font-weight: 700; }
+.ovrm { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 10px 0; font-size: 14px; } .ovrm small { color: var(--muted); margin-right: 6px; } .ovrm em { font-style: normal; color: var(--muted); }
+.tkbar.inl { display: inline-block; width: 120px; vertical-align: middle; margin: 0 8px 0 0; }
+.ovq { font-weight: 600; color: var(--head); margin: 6px 0; } .ovra { display: flex; gap: 8px; flex-wrap: wrap; }
+.ovdone { background: #E2F0E6; color: #2F6B43; border-radius: var(--r-md); padding: 18px; font-weight: 600; text-align: center; }
+.ovokh { margin-top: 14px; }
+
+.ovscroll{overflow-x:auto;max-width:100%}
+.ovpnl{min-width:0}
