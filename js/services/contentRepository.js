@@ -537,6 +537,42 @@ CT.repo = (() => {
     const tl = db.settings.taskLists; tl[list] = tl[list] || [];
     if (!tl[list].some((x) => x.toLowerCase() === v.toLowerCase())) { tl[list].push(v); commit(); }
   }
+  /* Import zadań z CSV (js/logic/taskImport.js). mode: "skip" pomija zadania o tej samej nazwie,
+     "merge" uzupełnia istniejące: tylko puste pola i brakujące podzadania, odhacza (nigdy nie cofa). Jedna zmiana danych. */
+  function applyTaskImport(specs, mode) {
+    const sum = { created: 0, updated: 0, skipped: 0, subAdded: 0, subDone: 0 };
+    const key = (s) => String(s).trim().toLowerCase();
+    const fresh = (arr) => arr.map((s) => ({ id: uid("st"), title: s.title, done: !!s.done, planFrom: "", planTo: "", children: fresh(s.children || []) }));
+    const mergeSubs = (cur, inc) => {
+      inc.forEach((s) => {
+        const f = cur.find((x) => key(x.title) === key(s.title));
+        if (!f) { cur.push(...fresh([s])); sum.subAdded++; return; }
+        if (s.done && !(f.children || []).length && !f.done) { f.done = true; sum.subDone++; }
+        mergeSubs(f.children = f.children || [], s.children || []);
+      });
+    };
+    const tl = db.settings.taskLists;
+    const addList = (l, v) => { if (!v) return; tl[l] = tl[l] || []; if (!tl[l].some((x) => x.toLowerCase() === v.toLowerCase())) tl[l].push(v); };
+    specs.forEach((sp) => {
+      const cur = db.tasks.find((t) => !t.archived && key(t.title) === key(sp.title));
+      [["groups", sp.group], ["brands", sp.taskBrand], ["directions", sp.direction], ["types", sp.type], ["channels", sp.salesChannel]].forEach(([l, v]) => addList(l, v));
+      if (cur) {
+        if (mode !== "merge") { sum.skipped++; return; }
+        const snapBefore = JSON.stringify([cur.description, cur.group, cur.taskBrand, cur.direction, cur.type, cur.salesChannel, cur.partner, cur.requester, cur.www, cur.start, cur.due, cur.eta, cur.priority, cur.effort, cur.hard, cur.subtasks]);
+        ["description", "group", "taskBrand", "direction", "type", "salesChannel", "partner", "requester", "www", "start", "due", "eta", "priority"].forEach((k) => { if (!cur[k] && sp[k]) cur[k] = sp[k]; });
+        if (cur.effort == null && sp.effort != null) cur.effort = sp.effort;
+        if (!cur.hard && sp.hard) cur.hard = true;
+        mergeSubs(cur.subtasks = cur.subtasks || [], sp.subtasks);
+        const snapAfter = JSON.stringify([cur.description, cur.group, cur.taskBrand, cur.direction, cur.type, cur.salesChannel, cur.partner, cur.requester, cur.www, cur.start, cur.due, cur.eta, cur.priority, cur.effort, cur.hard, cur.subtasks]);
+        if (snapAfter !== snapBefore) { cur.updatedAt = D.nowISO(); sum.updated++; } else sum.skipped++;
+        return;
+      }
+      const t = CT.mockData.taskCreate({ id: uid("tk"), start: D.today(), owner: role(), ...sp, subtasks: fresh(sp.subtasks) });
+      delete t.line; pushHist(t, ev("utworzenie", "Zaimportowano z pliku CSV")); db.tasks.push(t); sum.created++;
+    });
+    if (sum.created || sum.updated) commit();
+    return sum;
+  }
   function resetAll() { db = CT.mockData.create(); migrate(); loadHooks.forEach((f) => { try { f(); } catch (e) { console.error(e); } }); commit(); }
 
   /* Każda operacja zapisu najpierw sprawdza, czy karta jest aktualna. Odczyty działają zawsze. */
@@ -544,7 +580,7 @@ CT.repo = (() => {
     moveVersion, saveVersion, setStatus, sendForApproval, approve, requestChanges, markPublished, setPublishedUrl, setFeedOrder,
     applyFeedOrderToDates, schedule, setTemplate, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
     markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
-    saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue };
+    saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport };
   const guarded = {};
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 

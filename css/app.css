@@ -1185,3 +1185,11 @@ dialog.tkw { width: min(1080px, calc(100vw - 24px)); }
 .tkbarf { display: none; position: sticky; bottom: -24px; align-items: center; gap: 10px; background: var(--ink); color: var(--paper); border-radius: var(--r-md); padding: 10px 14px; margin-top: 8px; }
 .tkbarf.show { display: flex; } .tkbarf .grow { flex: 1; }
 .tkbarf .btn.ghost { color: var(--paper); border-color: rgba(255,255,255,.4); } .tkbarf .btn.ghost:hover { background: rgba(255,255,255,.15); }
+.tkimpsum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
+.tkimpsum div { background: var(--card-2); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 10px; display: grid; }
+.tkimpsum b { font: 400 26px var(--serif); color: var(--head); } .tkimpsum small { color: var(--muted); }
+.tkimp { margin: 8px 0; font-size: 13.5px; } .tkimp summary { cursor: pointer; font-weight: 600; }
+.tkimp.err summary { color: var(--bad); } .tkimp.warn summary { color: var(--warn-ink); }
+.tkimp ul { margin: 6px 0 0 18px; padding: 0; }
+.tkmode { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; margin: 10px 0; display: grid; gap: 6px; }
+.tkmode label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }

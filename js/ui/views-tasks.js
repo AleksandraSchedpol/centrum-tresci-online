@@ -83,8 +83,8 @@
       const col = s.col[x.key]; const tot = x.it.reduce((a, t) => { const p = RL().taskProgress(t); return [a[0] + (p ? p.done : 0), a[1] + (p ? p.total : 0)]; }, [0, 0]);
       return `<div class="tkband" style="--c:${x.c}"><button class="tkbh" data-act="tk-col" data-key="${esc(x.key)}" aria-expanded="${!col}"><span class="ar">${col ? "▶" : "▼"}</span><h2>${esc(x.name)}</h2><span class="cnt">${x.it.length}</span>${tot[1] ? `<span class="tkmeter"><i style="width:${(tot[0] / tot[1]) * 100}%"></i></span><small>${tot[0]} z ${tot[1]} kroków</small>` : ""}</button>${col ? "" : x.it.map((t) => row(t, by)).join("") || `<p class="muted small tkempty">Brak zadań dla wybranych filtrów.</p>`}</div>`;
     };
-    return U.head("Moje zadania", `${D.fmtFull(D.today())} · praca własna. Puste pola są ukryte; zadania z postów pojawią się tu automatycznie (Etap F).`, `<button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)
-      + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę (Etap D).", `<button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`));
+    return U.head("Moje zadania", `${D.fmtFull(D.today())} · praca własna. Puste pola są ukryte; zadania z postów pojawią się tu automatycznie (Etap F).`, `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button><button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)
+      + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę z pliku CSV.", `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button> <button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`));
   };
   CT.actions["tk-toggle"] = (el) => { const s = st(); s.open[el.dataset.id] = !s.open[el.dataset.id]; CT.render(); };
   CT.actions["tk-col"] = (el) => { const s = st(); s.col[el.dataset.key] = !s.col[el.dataset.key]; CT.render(); };
@@ -256,5 +256,38 @@
   CT.actions["tk-new"] = () => openNew();
   /* Zgodność: skróty „+ Zadanie”, wyszukiwarka globalna. */
   CT.forms.task = (k, preset) => { if (k && k.id) { CT.go("zadania/lista"); openCard(k.id); } else openNew(preset || {}); };
+
+  /* ---------- import z CSV ---------- */
+  let imp = null;
+  const countSubs = (a) => a.reduce((n, s) => n + 1 + countSubs(s.children || []), 0);
+  const listHtml = (title, arr, cls) => (arr.length ? `<details class="tkimp ${cls}" ${arr.length <= 5 ? "open" : ""}><summary>${esc(title)} (${arr.length})</summary><ul>${arr.slice(0, 40).map((x) => `<li>${esc(x)}</li>`).join("")}${arr.length > 40 ? `<li>… i ${arr.length - 40} kolejnych</li>` : ""}</ul></details>` : "");
+  function importStep1() {
+    imp = null;
+    U.dialog(`<div id="tkimp"><h2>Importuj zadania z CSV</h2>
+      <p class="muted">W Excelu zapisz arkusz „Zadania” z szablonu jako <b>CSV UTF-8</b> (Plik › Zapisz jako). Pierwszy wiersz to nagłówki. Przed zapisem zobaczysz raport, nic nie zmieni się bez Twojego kliknięcia „Importuj”.</p>
+      <div class="field"><label for="tkimp-file">Plik CSV</label><input type="file" id="tkimp-file" accept=".csv,.txt,text/csv" data-act-change="tk-imp-file"></div>
+      <div id="tkimp-rep"></div></div>`);
+  }
+  CT.actions["tk-import"] = () => importStep1();
+  CT.actions["tk-imp-file"] = async (el) => {
+    const f = el.files && el.files[0]; const rep = document.getElementById("tkimp-rep"); if (!f || !rep) return;
+    if (f.size > 5 * 1024 * 1024) { rep.innerHTML = `<div class="notice warn">Plik jest za duży (${Math.round(f.size / 1024)} kB). Limit: 5 MB.</div>`; return; }
+    const res = CT.taskImport.parse(await f.arrayBuffer()); imp = res;
+    const subs = res.tasks.reduce((n, t) => n + countSubs(t.subtasks), 0);
+    const exist = res.tasks.filter((t) => R().list("tasks", (x) => !x.archived && x.title.trim().toLowerCase() === t.title.trim().toLowerCase()).length).length;
+    const nv = Object.entries(res.newValues).flatMap(([l, a]) => a.map((v) => `${({ groups: "Grupa", brands: "Marka", directions: "Kierunek", types: "Typ", channels: "Kanał" })[l]}: ${v}`));
+    const canGo = res.tasks.length > 0;
+    rep.innerHTML = `<div class="tkimpsum"><div><b>${res.tasks.length}</b><small>zadań głównych</small></div><div><b>${subs}</b><small>podzadań</small></div><div><b>${res.tasks.length - exist}</b><small>nowych</small></div><div><b>${exist}</b><small>już istnieje (ta sama nazwa)</small></div></div>
+      <p class="muted small">Plik odczytany jako ${esc(res.enc)}, ${res.rowCount} wierszy z danymi.</p>
+      ${listHtml("Błędy: te wiersze zostaną pominięte", res.errors, "err")}${listHtml("Ostrzeżenia", res.warnings, "warn")}${listHtml("Nowe wartości na listach wyboru", nv, "")}
+      ${exist ? `<fieldset class="tkmode"><legend>Zadania, które już są w aplikacji</legend><label><input type="radio" name="tkimode" value="skip" checked> Pomiń (nic nie zmieniaj)</label><label><input type="radio" name="tkimode" value="merge"> Uzupełnij: tylko puste pola i brakujące podzadania, odhacz wykonane (niczego nie nadpisuję i nie cofam)</label></fieldset>` : ""}
+      <div class="dfoot"><span class="grow"></span><button class="btn ghost" data-act="dlg-close">Anuluj</button><button class="btn primary" data-act="tk-imp-go" ${canGo ? "" : "disabled"}>Importuj</button></div>`;
+  };
+  CT.actions["tk-imp-go"] = () => {
+    if (!imp || !imp.tasks.length) return;
+    const m = document.querySelector('input[name="tkimode"]:checked'); const sum = R().applyTaskImport(imp.tasks, m ? m.value : "skip"); imp = null;
+    U.closeDialog();
+    U.toast(`Import: nowych ${sum.created}, uzupełnionych ${sum.updated}, pominiętych ${sum.skipped}${sum.subAdded ? `, dodanych podzadań ${sum.subAdded}` : ""}.`);
+  };
   CT.tasks = { openCard, openNew };
 })();
