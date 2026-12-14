@@ -1278,3 +1278,4 @@ button.tkpill { border: 0; cursor: pointer; font-family: var(--sans); }
 .tmtab { margin-top: 14px; padding: 14px 16px; } .tmtab h3 { margin: 0 0 8px; }
 .tmscroll { overflow-x: auto; }
 @media print { .tkfl, .vactions, #rail, .rail, #subtabs { display: none !important; } }
+.tmsubti { flex: 1; min-width: 0; }

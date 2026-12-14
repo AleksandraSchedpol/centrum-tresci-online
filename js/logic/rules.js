@@ -325,7 +325,7 @@ CT.rules = (() => {
   }
   const spentH = (t) => round2((t.timeEntries || []).reduce((s, e) => s + (Number(e.hours) || 0), 0));
   /* Czy zadanie czeka na inne (zależność od niezakończonego zadania). */
-  const blockedBy = (t) => { const d = t.dependsOn ? R().get("tasks", t.dependsOn) : null; return d && d.status !== "wykonane" && !d.archived ? d : null; };
+  const blockedBy = (t) => { const d = t.dependsOn ? R().get("tasks", t.dependsOn) : null; return d && d.status !== "wykonane" && !d.archived && !d.deleted ? d : null; };
   /* Walidacja wpisu czasu: zwraca komunikat błędu albo "". Czas liczy się działowi zadania, więc zadanie musi mieć osobę i dział. */
   function timeEntryIssue(t, e) {
     if (!t || !t.team) return "To nie jest zadanie zespołu.";
@@ -343,9 +343,9 @@ CT.rules = (() => {
     const inR = (d) => d >= from && d <= to;
     const rows = Object.fromEntries(CT.config.teamDepts.map(([k, l]) => [k, { key: k, label: l, tasks: 0, done: 0, plannedH: 0, spentH: 0, byPerson: {} }]));
     const res = { rows, noDept: 0, queue: 0 };
-    R().teamTasks((t) => !t.archived).forEach((t) => {
+    R().teamAll().forEach((t) => {
       const mine = (t.planDays || []).some(inR) || (t.timeEntries || []).some((e) => inR(e.date));
-      if (!t.assigneeId) { if (t.status !== "wykonane") res.queue++; return; }
+      if (!t.assigneeId) { if (t.status !== "wykonane" && !t.archived && !t.deleted) res.queue++; return; }
       if (!mine) return;
       const r = rows[t.dept]; if (!r) { res.noDept++; return; }
       r.tasks++; if (t.status === "wykonane") r.done++;
@@ -359,7 +359,7 @@ CT.rules = (() => {
   function personReport(from, to) {
     const inR = (d) => d >= from && d <= to; const rows = {};
     const row = (id) => (rows[id] = rows[id] || { id, tasks: 0, done: 0, plannedH: 0, spentH: 0, byDept: {} });
-    R().teamTasks((t) => !t.archived).forEach((t) => {
+    R().teamAll().forEach((t) => {
       const days = (t.planDays || []).filter(inR); const es = (t.timeEntries || []).filter((e) => inR(e.date));
       if (t.assigneeId && (days.length || es.length)) {
         const r = row(t.assigneeId); r.tasks++; if (t.status === "wykonane") r.done++; r.plannedH = round2(r.plannedH + days.length * planPerDay(t));

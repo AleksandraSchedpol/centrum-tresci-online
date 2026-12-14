@@ -474,7 +474,9 @@ CT.repo = (() => {
   /* Zadania własne (Moje zadania) i zadania zespołu (Team) to jedna kolekcja `tasks`, rozdzielana polem team.
      Widoki Moje zadania, Przeglądy i Raport czytają myTasks, Team czyta teamTasks. */
   const myTasks = (pred) => list("tasks", (t) => !t.team && (!pred || pred(t)));
-  const teamTasks = (pred) => list("tasks", (t) => !!t.team && (!pred || pred(t)));
+  /* teamTasks pomija usunięte; teamAll zwraca też usunięte i zarchiwizowane (rozliczenie liczy ich godziny). */
+  const teamTasks = (pred) => list("tasks", (t) => !!t.team && !t.deleted && (!pred || pred(t)));
+  const teamAll = (pred) => list("tasks", (t) => !!t.team && (!pred || pred(t)));
   const memberName = (id) => { const m = get("team", id); return m ? m.name : ""; };
   const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
   /* Porządkuje pola Team: dni pracy bez duplikatów i po kolei, „razem z” bez odpowiedzialnego, godziny dodatnie, dział ze słownika. */
@@ -541,6 +543,14 @@ CT.repo = (() => {
     t.timeEntries = t.timeEntries.filter((x) => x.id !== entryId);
     pushHist(t, ev("usuniecie_wpisu_czasu", `Usunięto wpis czasu: ${memberName(en.personId) || "?"}, ${en.hours} h, ${en.date}`, en.hours, null));
     t.updatedAt = D.nowISO(); commit(); return en;
+  }
+  /* Team: usunięcie zadania. Rekord zostaje (deleted: true) z historią i wpisami czasu, żeby Rozliczenie się nie zmieniło.
+     Znika z tablicy, wyszukiwarki, limitów i zależności. */
+  function deleteTeamTask(id) {
+    const t = get("tasks", id); if (!t || !t.team || t.deleted) return null;
+    t.deleted = true; t.updatedAt = D.nowISO();
+    pushHist(t, ev("usuniecie", "Usunięto zadanie (godziny zostają w rozliczeniu)"));
+    commit(); return t;
   }
   /* Team: osoby. Bez usuwania (zadania i wpisy czasu wskazują na id): nieaktywna osoba znika z list wyboru. */
   function saveMember(id, vals) {
@@ -645,12 +655,12 @@ CT.repo = (() => {
     applyFeedOrderToDates, schedule, setTemplate, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
     markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
     saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport,
-    addTimeEntry, removeTimeEntry, saveMember };
+    addTimeEntry, removeTimeEntry, saveMember, deleteTeamTask };
   const guarded = {};
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 
   return {
-    init, reload, subscribe, onLoad, onStale, isStale, markStale, list, get, myTasks, teamTasks, memberName, settings, role, userLabel, chName, postTitle, assetUsage, exportJSON,
+    init, reload, subscribe, onLoad, onStale, isStale, markStale, list, get, myTasks, teamTasks, teamAll, memberName, settings, role, userLabel, chName, postTitle, assetUsage, exportJSON,
     ...guarded,
   };
 })();

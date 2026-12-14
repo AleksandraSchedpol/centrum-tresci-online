@@ -52,7 +52,7 @@
       ${entries.length ? `<div class="tmte">${entries.map((e) => `<div><span>${esc(dayLabel(e.date))}</span><b>${esc(pname(e.personId))}</b><span>${nf(e.hours)} h</span><em>${esc(e.note || "")}</em><button class="tkx" data-act="tm-time-del" data-id="${t.id}" data-eid="${e.id}" title="Usuń wpis" aria-label="Usuń wpis czasu">×</button></div>`).join("")}</div>` : `<p class="muted small">Brak wpisów czasu.</p>`}
       ${canTime ? `<div class="tmtf"><select id="tm-tp-${t.id}">${who.map((id) => `<option value="${id}">${esc(pname(id))}</option>`).join("")}</select><input type="date" id="tm-td-${t.id}" value="${D.today()}"><input id="tm-th-${t.id}" inputmode="decimal" placeholder="godz." size="4"><input id="tm-tn-${t.id}" placeholder="notatka (opcjonalnie)"><button class="btn small primary" data-act="tm-time-add" data-id="${t.id}">Dodaj wpis</button></div>`
         : `<p class="muted small">${t.assigneeId ? "Ustaw dział zadania, żeby wpisywać czas." : "Najpierw przypisz osobę do zadania."}</p>`}
-      <div class="tkacts"><button class="btn small ghost" data-act="tm-edit" data-id="${t.id}">${t.assigneeId ? "Edytuj zadanie" : "Przydziel zadanie"}</button><button class="btn small ghost" data-act="tm-archive" data-id="${t.id}">Przenieś do archiwum</button></div></div></div>`;
+      <div class="tkacts"><button class="btn small ghost" data-act="tm-edit" data-id="${t.id}">${t.assigneeId ? "Edytuj zadanie" : "Przydziel zadanie"}</button><button class="btn small ghost" data-act="tm-archive" data-id="${t.id}">Przenieś do archiwum</button><button class="btn small ghost danger" data-act="tm-delete" data-id="${t.id}">Usuń</button></div></div></div>`;
   }
   function personSection(m, tasks, days) {
     const cap = m.capH || C.teamCapH;
@@ -110,7 +110,7 @@
   function openCard(id, preset) {
     const t = id ? R().get("tasks", id) : null; if (id && !t) return;
     const s = st(); s.card = id || "new";
-    s.draft = t ? clone(t) : Object.assign(CT.mockData.taskCreate({ team: true, status: "w_kolejce" }), { _subs: "" }, preset || {});
+    s.draft = t ? clone(t) : Object.assign(CT.mockData.taskCreate({ team: true, status: "w_kolejce" }), preset || {});
     const d = U.dialog(`<div id="tmc"></div>`, { wide: true }); d.classList.add("tkw");
     d.addEventListener("close", () => { d.classList.remove("tkw"); const q = st(); q.card = null; q.draft = null; }, { once: true });
     renderCard();
@@ -131,6 +131,7 @@
     const wd = weekDays();
     box.innerHTML = `<div class="tkh"><small>${isNew ? "Nowe zadanie zespołu" : "Zadanie zespołu"}</small><input class="tkti" value="${esc(x.title)}" ${set("title")} placeholder="Nazwa zadania" aria-label="Nazwa zadania"></div>
       <p class="muted small">Zadanie, które trzeba zrobić, ale nie wiesz jeszcze kto i kiedy, zapisz jako „Do przydzielenia”. Osobę, dział, dni i godziny ustawisz później.</p>
+      <div class="tkstbar">${C.teamStatuses.map(([k, l]) => `<button type="button" class="stb${x.status === k ? " on" : ""}" style="--c:${STCOL[k]}" data-act="tm-d-status" data-val="${k}"><i></i>${l}</button>`).join("")}</div>
       <div class="tkgrid"><div class="tkl">
         <section class="tkcs"><h4>Co ma być efektem</h4><textarea rows="3" ${set("effect")} placeholder="Kryterium ukończenia: po czym poznasz, że zadanie jest zrobione">${esc(x.effect || "")}</textarea></section>
         <section class="tkcs"><h4>Odpowiedzialny</h4><div class="tkq">${ms.map((m) => btn("tm-d-owner", `data-val="${m.id}"`, x.assigneeId === m.id, m.name)).join("")}${btn("tm-d-owner", 'data-val=""', !x.assigneeId, "Do przydzielenia")}</div>
@@ -142,7 +143,9 @@
           ${days.length ? `<p class="muted small">Wybrane: ${days.map((d) => `<button type="button" class="tkpill" data-act="tm-d-day" data-val="${d}" title="Usuń dzień">${esc(dayLabel(d))} ×</button>`).join(" ")}</p>` : ""}
           ${fld("Plan godzin (rozłożony równo na dni pracy)", `<input type="number" min="0" step="0.5" ${set("estH", 'data-re="1"')} value="${x.estH ?? ""}" placeholder="np. 6">`)}
           ${fld("Termin zakończenia (opcjonalnie)", `<input type="date" ${set("due")} value="${esc(x.due || "")}">`)}</section>
-        ${!isNew ? "" : `<section class="tkcs"><h4>Podzadania (opcjonalnie, jedno w linii)</h4><textarea rows="3" ${set("_subs")} placeholder="Pierwszy krok\nDrugi krok">${esc(x._subs || "")}</textarea></section>`}
+        <section class="tkcs"><h4>Opis</h4><textarea rows="3" ${set("description")} placeholder="Szczegóły, linki, ustalenia (opcjonalnie)">${esc(x.description || "")}</textarea></section>
+        <section class="tkcs"><h4>Podzadania</h4>${(x.subtasks || []).length ? (x.subtasks || []).map((sb) => `<div class="tksub${sb.done ? " done" : ""}"><input type="checkbox" ${sb.done ? "checked" : ""} data-act-change="tm-d-sub-done" data-sid="${sb.id}" aria-label="Wykonane"><input class="tmsubti" value="${esc(sb.title)}" data-act-change="tm-d-sub-title" data-sid="${sb.id}" aria-label="Nazwa podzadania"><button type="button" class="tkx" data-act="tm-d-sub-del" data-sid="${sb.id}" title="Usuń podzadanie" aria-label="Usuń podzadanie">×</button></div>`).join("") : `<p class="muted small">Brak podzadań.</p>`}
+          <div class="tkadd"><input id="tmc-sub" placeholder="Nowe podzadanie…" onkeydown="if(event.key==='Enter'){event.preventDefault();CT.actions['tm-d-sub-add']()}"><button type="button" class="btn small ghost" data-act="tm-d-sub-add">Dodaj</button></div></section>
       </div><div class="tkr">
         <section class="tkcs"><h4>${x.assigneeId ? "Obciążenie: " + esc(pname(x.assigneeId)) : "Zadanie trafi do kolejki"}</h4>
           ${x.assigneeId ? (rows ? `<p class="muted small">Limit ${nf(cap)} h dziennie. Szare to zadania już zaplanowane, zielone to to zadanie.</p>${rows}<p class="tmsum${overs.length ? " bad" : ""}">${overs.length ? `Przekroczony limit w: ${overs.map(dayLabel).join(", ")}. Możesz zapisać, ale tablica pokaże ostrzeżenie.` : "Mieści się w limicie godzin."}</p>` : `<p class="muted small">Wybierz dni pracy i plan godzin, żeby zobaczyć obciążenie.</p>`)
@@ -151,7 +154,7 @@
           ${fld("Zależy od zadania", `<select ${set("dependsOn")}><option value="">Brak</option>${dep.map(([v, l]) => `<option value="${v}" ${v === x.dependsOn ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`)}</section>
       </div></div>
       <p class="tmerr" id="tmc-err" role="alert"></p>
-      <div class="tkbarf show"><span class="grow"></span><button class="btn ghost small" data-act="dlg-close">Anuluj</button><button class="btn small primary" data-act="tm-save">${isNew ? "Utwórz zadanie" : "Zapisz zmiany"}</button></div>`;
+      <div class="tkbarf show">${isNew ? "" : `<button class="btn ghost small danger" data-act="tm-delete" data-id="${esc(s.card)}">Usuń zadanie</button>`}<span class="grow"></span><button class="btn ghost small" data-act="dlg-close">Anuluj</button><button class="btn small primary" data-act="tm-save">${isNew ? "Utwórz zadanie" : "Zapisz zmiany"}</button></div>`;
     (box.closest(".dlg-in") || box).scrollTop = keep;
   }
   CT.actions["tm-new"] = () => openCard(null);
@@ -166,14 +169,28 @@
   CT.actions["tm-d-with"] = (el) => { const d = st().draft; const v = el.dataset.val; d.withIds = (d.withIds || []).includes(v) ? d.withIds.filter((i) => i !== v) : [...(d.withIds || []), v]; renderCard(); };
   CT.actions["tm-d-dept"] = (el) => { st().draft.dept = el.dataset.val; renderCard(); };
   CT.actions["tm-d-day"] = (el) => { const d = st().draft; const v = el.dataset.val; d.planDays = d.planDays.includes(v) ? d.planDays.filter((i) => i !== v) : [...d.planDays, v]; renderCard(); };
+  CT.actions["tm-d-status"] = (el) => { st().draft.status = el.dataset.val; renderCard(); };
+  const dsub = (sid) => (st().draft.subtasks || []).find((x) => x.id === sid);
+  CT.actions["tm-d-sub-done"] = (el) => { const sb = dsub(el.dataset.sid); if (sb) { sb.done = el.checked; renderCard(); } };
+  CT.actions["tm-d-sub-title"] = (el) => { const sb = dsub(el.dataset.sid); if (sb) sb.title = el.value; };
+  CT.actions["tm-d-sub-del"] = (el) => { const d = st().draft; d.subtasks = d.subtasks.filter((x) => x.id !== el.dataset.sid); renderCard(); };
+  CT.actions["tm-d-sub-add"] = () => {
+    const i = document.getElementById("tmc-sub"); const v = i && i.value.trim(); if (!v) return;
+    st().draft.subtasks.push({ id: "st_new" + Math.random().toString(36).slice(2, 9), title: v, done: false, planFrom: "", planTo: "", children: [] });
+    renderCard(); const n = document.getElementById("tmc-sub"); if (n) n.focus();
+  };
+  /* Usunięcie nie zmienia rozliczenia: zadanie zostaje w danych jako usunięte, razem z wpisami czasu. */
+  CT.actions["tm-delete"] = (el) => {
+    const t = R().get("tasks", el.dataset.id); if (!t) return; const id = t.id; const h = RL().spentH(t);
+    U.confirm(`Usunąć zadanie „${t.title}”? Zniknie z tablicy i wyszukiwarki. Wpisane godziny${h ? ` (${nf(h)} h)` : ""} zostają w rozliczeniu działów, raport się nie zmieni.`, "Usuń zadanie", () => { R().deleteTeamTask(id); U.toast("Usunięto zadanie. Rozliczenie bez zmian."); }, true);
+  };
   CT.actions["tm-save"] = () => {
     const s = st(); const x = s.draft; if (!x) return; const err = (m) => { const e = document.getElementById("tmc-err"); if (e) e.textContent = m; U.toast(m); };
     if (!String(x.title || "").trim()) return err("Podaj nazwę zadania.");
     if (x.assigneeId && !x.dept) return err("Wybierz dział do rozliczenia (Digital albo E-commerce) albo ustaw „Do przydzielenia”.");
-    const vals = { title: x.title.trim(), effect: x.effect || "", assigneeId: x.assigneeId || "", withIds: x.assigneeId ? x.withIds : [], dept: x.dept || "", planDays: x.planDays, estH: x.estH, due: x.due || "", group: x.group || "", dependsOn: x.dependsOn || "", team: true };
+    const vals = { title: x.title.trim(), effect: x.effect || "", assigneeId: x.assigneeId || "", withIds: x.assigneeId ? x.withIds : [], dept: x.dept || "", planDays: x.planDays, estH: x.estH, due: x.due || "", group: x.group || "", dependsOn: x.dependsOn || "", team: true, status: x.status, description: x.description || "", subtasks: x.subtasks || [] };
     if (s.card === "new") {
-      vals.subtasks = String(x._subs || "").split("\n").map((v) => v.trim()).filter(Boolean).map((title) => ({ title, done: false, children: [] }));
-      vals.status = "w_kolejce"; vals.owner = R().role();
+      vals.owner = R().role();
       R().saveTask(null, vals); U.toast(vals.assigneeId ? `Zadanie zapisane dla: ${pname(vals.assigneeId)}.` : "Zadanie zapisane na liście „Do przydzielenia”.");
     } else { R().saveTask(s.card, vals); U.toast("Zapisano zmiany w zadaniu."); }
     U.closeDialog();
@@ -210,7 +227,7 @@
   /* CSV: jeden wiersz na wpis czasu (dział z zadania) oraz wiersz na zadanie zaplanowane w okresie bez wpisów; separator „;”, UTF-8 z BOM. */
   CT.actions["tmr-csv"] = () => {
     const [a, b] = range(); const inR = (d) => d >= a && d <= b; const rows = [];
-    R().teamTasks((t) => !t.archived && t.assigneeId).forEach((t) => {
+    R().teamAll((t) => t.assigneeId).forEach((t) => {
       const es = (t.timeEntries || []).filter((e) => inR(e.date));
       es.forEach((e) => rows.push([t.title, deptName(t.dept), stName(t.status), pname(t.assigneeId), pname(e.personId), e.date, e.hours, "czas", e.note || ""]));
       if (!es.length && (t.planDays || []).some(inR)) rows.push([t.title, deptName(t.dept), stName(t.status), pname(t.assigneeId), "", "", "", "plan", `${nf(t.estH || 0)} h, ${t.planDays.filter(inR).map(dayLabel).join(", ")}`]);
