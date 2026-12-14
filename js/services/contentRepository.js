@@ -5,7 +5,7 @@
 CT.repo = (() => {
   const D = CT.dates;
   const COLLS = ["brands", "channels", "pillars", "topics", "posts", "versions", "comments", "assets", "videos",
-    "tasks", "campaigns", "formats", "events", "competitors", "analytics", "notifications", "newsletters", "nlLists", "gfxTemplates"];
+    "tasks", "campaigns", "formats", "events", "competitors", "analytics", "notifications", "newsletters", "nlLists", "gfxTemplates", "team"];
   let db = null;
   const subs = new Set();
   const loadHooks = new Set();
@@ -468,8 +468,30 @@ CT.repo = (() => {
   }
   /* --- zadania (model v2) --- */
   const TASK_FIELDS = ["title", "description", "status", "priority", "owner", "brandId", "channelId", "postId", "campaignId", "assetId",
-    "group", "taskBrand", "direction", "type", "salesChannel", "start", "hard", "partner", "requester", "www", "effort", "due", "eta", "planFrom", "planTo"];
-  const statusLabel = (s) => { const x = CT.config.taskStatuses.find((p) => p[0] === s); return x ? x[1] : s; };
+    "group", "taskBrand", "direction", "type", "salesChannel", "start", "hard", "partner", "requester", "www", "effort", "due", "eta", "planFrom", "planTo",
+    "team", "assigneeId", "withIds", "dept", "planDays", "estH", "effect", "dependsOn"];
+  const statusLabel = (s) => { const x = CT.config.taskStatuses.concat(CT.config.teamStatuses).find((p) => p[0] === s); return x ? x[1] : s; };
+  /* Zadania własne (Moje zadania) i zadania zespołu (Team) to jedna kolekcja `tasks`, rozdzielana polem team.
+     Widoki Moje zadania, Przeglądy i Raport czytają myTasks, Team czyta teamTasks. */
+  const myTasks = (pred) => list("tasks", (t) => !t.team && (!pred || pred(t)));
+  const teamTasks = (pred) => list("tasks", (t) => !!t.team && (!pred || pred(t)));
+  const memberName = (id) => { const m = get("team", id); return m ? m.name : ""; };
+  const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+  /* Porządkuje pola Team: dni pracy bez duplikatów i po kolei, „razem z” bez odpowiedzialnego, godziny dodatnie, dział ze słownika. */
+  function cleanTeamFields(f, cur) {
+    if ("planDays" in f) f.planDays = [...new Set((Array.isArray(f.planDays) ? f.planDays : []).filter(isDate))].sort();
+    if ("estH" in f) { const n = Number(String(f.estH == null ? "" : f.estH).replace(",", ".")); f.estH = n > 0 && n <= 1000 ? Math.round(n * 100) / 100 : null; }
+    if ("dept" in f && !CT.config.teamDepts.some((d) => d[0] === f.dept)) f.dept = "";
+    if ("assigneeId" in f && f.assigneeId && !get("team", f.assigneeId)) f.assigneeId = "";
+    if ("withIds" in f || "assigneeId" in f) {
+      const asg = "assigneeId" in f ? f.assigneeId : (cur ? cur.assigneeId : "");
+      const w = "withIds" in f ? f.withIds : (cur ? cur.withIds : []);
+      f.withIds = [...new Set((Array.isArray(w) ? w : []).filter((id) => id && id !== asg && get("team", id)))];
+    }
+    if ("dependsOn" in f && (f.dependsOn === (cur && cur.id) || !get("tasks", f.dependsOn))) f.dependsOn = "";
+    if ("team" in f) f.team = !!f.team;
+    return f;
+  }
   /* Zapis zadania: zmiana terminu (due/eta) i netto zmiana statusu trafiają do historii (tylko dopisywanie).
      Plan realizacji (planFrom/planTo) nie trafia do historii. */
   const cleanSubs = (arr) => (Array.isArray(arr) ? arr : []).filter((s) => s && String(s.title || "").trim()).map((s) => ({
@@ -479,9 +501,18 @@ CT.repo = (() => {
     const cur = id ? get("tasks", id) : null;
     const fields = {}; TASK_FIELDS.forEach((k) => { if (k in vals) fields[k] = vals[k]; });
     if ("subtasks" in vals) fields.subtasks = cleanSubs(vals.subtasks);
+    cleanTeamFields(fields, cur);
     if (cur) {
-      const prev = { status: cur.status, due: cur.due || "", eta: cur.eta || "" };
+      const prev = { status: cur.status, due: cur.due || "", eta: cur.eta || "", assigneeId: cur.assigneeId || "", dept: cur.dept || "", planDays: (cur.planDays || []).join(","), estH: cur.estH };
       Object.assign(cur, fields, { updatedAt: D.nowISO() });
+      /* Team: osoba, dział, dni pracy i plan godzin trafiają do historii (tylko dopisywanie), bo od nich zależy rozliczenie. */
+      if (cur.team) {
+        const deptLabel = (k) => (CT.config.teamDepts.find((d) => d[0] === k) || [0, "bez działu"])[1];
+        if (("assigneeId" in fields) && prev.assigneeId !== (cur.assigneeId || "")) pushHist(cur, ev("zmiana_osoby", `Osoba: ${memberName(prev.assigneeId) || "Do przydzielenia"} → ${memberName(cur.assigneeId) || "Do przydzielenia"}`, prev.assigneeId, cur.assigneeId || ""));
+        if (("dept" in fields) && prev.dept !== (cur.dept || "")) pushHist(cur, ev("zmiana_dzialu", `Dział: ${deptLabel(prev.dept)} → ${deptLabel(cur.dept)}`, prev.dept, cur.dept || ""));
+        if (("planDays" in fields) && prev.planDays !== (cur.planDays || []).join(",")) pushHist(cur, ev("zmiana_dni_pracy", "Dni pracy", prev.planDays, (cur.planDays || []).join(",")));
+        if (("estH" in fields) && prev.estH !== cur.estH) pushHist(cur, ev("zmiana_planu_godzin", "Plan godzin", prev.estH, cur.estH));
+      }
       if (fields.status && prev.status !== cur.status) pushHist(cur, ev("zmiana_statusu", `Status: ${statusLabel(prev.status)} → ${statusLabel(cur.status)}`, prev.status, cur.status));
       if (("due" in fields) && prev.due !== (cur.due || "")) pushHist(cur, ev("zmiana_terminu", "Termin zakończenia", prev.due, cur.due || ""));
       if (("eta" in fields) && prev.eta !== (cur.eta || "")) pushHist(cur, { ...ev("zmiana_nowego_terminu", "Nowy termin zakończenia", prev.eta, cur.eta || ""), why: meta.why || "", ok: meta.ok || "" });
@@ -489,8 +520,41 @@ CT.repo = (() => {
       commit(); return cur;
     }
     const t = CT.mockData.taskCreate({ id: uid("tk"), start: D.today(), ...fields });
-    pushHist(t, ev("utworzenie", "Utworzono zadanie"));
+    pushHist(t, ev("utworzenie", t.team ? "Utworzono zadanie zespołu" : "Utworzono zadanie"));
     db.tasks.push(t); commit(); return t;
+  }
+  /* Team: wpis czasu (osoba, dzień, godziny). Tylko dla zadania zespołu z przypisaną osobą. Dział do rozliczenia bierzemy z zadania,
+     więc zadanie bez działu nie przyjmie wpisu. Pierwszy wpis przy zadaniu „Do zrobienia” przenosi je do „W realizacji”. */
+  function addTimeEntry(taskId, e) {
+    const t = get("tasks", taskId); if (!t || !t.team) return null;
+    const issue = CT.rules && CT.rules.timeEntryIssue ? CT.rules.timeEntryIssue(t, e) : "";
+    if (issue) return null;
+    const hours = Math.round(Number(String(e.hours).replace(",", ".")) * 100) / 100;
+    const entry = { id: uid("te"), personId: e.personId, date: isDate(e.date) ? e.date : D.today(), hours, note: String(e.note || "").trim(), at: D.nowISO() };
+    (t.timeEntries = t.timeEntries || []).push(entry);
+    pushHist(t, ev("wpis_czasu", `Wpis czasu: ${memberName(entry.personId)}, ${hours} h, ${entry.date}${entry.note ? " (" + entry.note + ")" : ""}`, null, hours));
+    if (t.status === "w_kolejce") { t.status = "w_realizacji"; pushHist(t, ev("zmiana_statusu", `Status: ${statusLabel("w_kolejce")} → ${statusLabel("w_realizacji")}`, "w_kolejce", "w_realizacji")); }
+    t.updatedAt = D.nowISO(); commit(); return entry;
+  }
+  function removeTimeEntry(taskId, entryId) {
+    const t = get("tasks", taskId); const en = t && (t.timeEntries || []).find((x) => x.id === entryId); if (!en) return null;
+    t.timeEntries = t.timeEntries.filter((x) => x.id !== entryId);
+    pushHist(t, ev("usuniecie_wpisu_czasu", `Usunięto wpis czasu: ${memberName(en.personId) || "?"}, ${en.hours} h, ${en.date}`, en.hours, null));
+    t.updatedAt = D.nowISO(); commit(); return en;
+  }
+  /* Team: osoby. Bez usuwania (zadania i wpisy czasu wskazują na id): nieaktywna osoba znika z list wyboru. */
+  function saveMember(id, vals) {
+    const name = String((vals && vals.name) || "").trim(); const cur = id ? get("team", id) : null;
+    if (!name && !cur) return null;
+    const f = {};
+    if (name) f.name = name;
+    if ("role" in vals) f.role = String(vals.role || "").trim();
+    if ("active" in vals) f.active = !!vals.active;
+    if ("capH" in vals) { const n = Number(String(vals.capH).replace(",", ".")); f.capH = n > 0 && n <= 24 ? n : CT.config.teamCapH; }
+    if ("order" in vals) f.order = Number(vals.order) || 0;
+    if (cur) { Object.assign(cur, f, { updatedAt: D.nowISO() }); commit(); return cur; }
+    const m = CT.mockData.memberCreate({ id: uid("tm"), order: db.team.length + 1, ...f });
+    db.team.push(m); commit(); return m;
   }
   function findSub(list, sid) {
     for (const s of list) { if (s.id === sid) return s; const r = findSub(s.children || [], sid); if (r) return r; }
@@ -554,7 +618,7 @@ CT.repo = (() => {
     const tl = db.settings.taskLists;
     const addList = (l, v) => { if (!v) return; tl[l] = tl[l] || []; if (!tl[l].some((x) => x.toLowerCase() === v.toLowerCase())) tl[l].push(v); };
     specs.forEach((sp) => {
-      const cur = db.tasks.find((t) => !t.archived && key(t.title) === key(sp.title));
+      const cur = db.tasks.find((t) => !t.archived && !t.team && key(t.title) === key(sp.title));
       [["groups", sp.group], ["brands", sp.taskBrand], ["directions", sp.direction], ["types", sp.type], ["channels", sp.salesChannel]].forEach(([l, v]) => addList(l, v));
       if (cur) {
         if (mode !== "merge") { sum.skipped++; return; }
@@ -580,12 +644,13 @@ CT.repo = (() => {
     moveVersion, saveVersion, setStatus, sendForApproval, approve, requestChanges, markPublished, setPublishedUrl, setFeedOrder,
     applyFeedOrderToDates, schedule, setTemplate, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
     markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
-    saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport };
+    saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport,
+    addTimeEntry, removeTimeEntry, saveMember };
   const guarded = {};
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 
   return {
-    init, reload, subscribe, onLoad, onStale, isStale, markStale, list, get, settings, role, userLabel, chName, postTitle, assetUsage, exportJSON,
+    init, reload, subscribe, onLoad, onStale, isStale, markStale, list, get, myTasks, teamTasks, memberName, settings, role, userLabel, chName, postTitle, assetUsage, exportJSON,
     ...guarded,
   };
 })();

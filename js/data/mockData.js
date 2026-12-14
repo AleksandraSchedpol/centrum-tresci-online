@@ -60,7 +60,16 @@ CT.mockData = {
       owner: "smm", brandId: "", channelId: "", postId: "", campaignId: "", assetId: "",
       group: "", taskBrand: "", direction: "", type: "", salesChannel: "", start: "", hard: false, partner: "", requester: "", www: "", effort: null,
       due: "", eta: "", planFrom: "", planTo: "", weekConfirmedAt: "", subtasks: [], history: [], legacy: null,
+      /* Team: team=true to zadanie zespołu (poza „Moje zadania”). assigneeId puste = „Do przydzielenia”. dept: "digital" | "ecommerce" | "".
+         planDays: dni pracy (RRRR-MM-DD), estH: plan godzin rozłożony równo na planDays, effect: kryterium ukończenia,
+         dependsOn: id zadania, od którego zależy, timeEntries: [{id,personId,date,hours,note,at}]. */
+      team: false, assigneeId: "", withIds: [], dept: "", planDays: [], estH: null, effect: "", dependsOn: "", timeEntries: [],
     }, o);
+  },
+  /* Osoba z zespołu (kolekcja team). Bez konta w aplikacji: zadania i czas wpisuje użytkowniczka. capH: limit godzin dziennie. */
+  memberCreate(o) {
+    const now = CT.dates.nowISO();
+    return Object.assign({ id: "", createdAt: now, updatedAt: now, name: "", role: "", active: true, capH: CT.config.teamCapH, order: 0 }, o);
   },
   create() {
     const D = CT.dates;
@@ -154,7 +163,7 @@ CT.mockData = {
       meta: { schemaVersion: CT.config.schemaVersion, createdAt: now, updatedAt: now, tasksV2: true, taskListsV2: true },
       settings: this.defaultSettings(),
       brands, channels, pillars, topics, posts, versions, comments: [], assets: [], videos: [], tasks, campaigns: [],
-      formats, events, competitors: [], gfxTemplates: this.gfxTemplateSeed(now), analytics: [], notifications: [], newsletters: [], nlLists: [],
+      formats, events, competitors: [], gfxTemplates: this.gfxTemplateSeed(now), analytics: [], notifications: [], newsletters: [], nlLists: [], team: [],
     };
   },
 };

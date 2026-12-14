@@ -17,6 +17,7 @@ CT.config = {
   nav: [
     { id: "dashboard", label: "Dziś", tabs: [["przeglad", "Przegląd"], ["start", "Przegląd social media"], ["zadania", "Przegląd zadań"], ["briefing", "Poranny briefing"]] },
     { id: "zadania", label: "Moje zadania", tabs: [["lista", "Lista zadań"], ["raport", "Raport zadań"]] },
+    { id: "team", label: "Team", tabs: [["tablica", "Tablica tygodnia"], ["rozliczenie", "Rozliczenie działów"], ["osoby", "Osoby"]] },
     { id: "studio", label: "Content Studio", tabs: [
       ["harmonogram", "Harmonogram"], ["posty", "Karty postów"], ["feed", "Podgląd feedu"],
       ["biblioteka", "Biblioteka materiałów"], ["tematy", "Bank tematów"], ["archiwum", "Archiwum"] ] },
@@ -84,6 +85,11 @@ CT.config = {
     channels: ["Allegro", "Marketplace (inne)", "Facebook", "Instagram", "LinkedIn", "Newsletter", "Strona www", "Markety DIY", "Inne"],
   },
   taskPriorityNames: { "A+": "strategiczne", B: "2–5 dni", C: "2–4 tyg.", D: "rozwojowy" },
+  /* Team (zadania zespołu: te same rekordy w `tasks`, z polem team: true). Statusy: te same klucze co zadania własne
+     plus „Do sprawdzenia” (tylko w Team). „W kolejce” w Team nazywa się „Do zrobienia”. Działy do rozliczenia: jeden na zadanie. */
+  teamStatuses: [["w_kolejce", "Do zrobienia"], ["w_realizacji", "W realizacji"], ["do_sprawdzenia", "Do sprawdzenia"], ["wykonane", "Wykonane"]],
+  teamDepts: [["digital", "Digital"], ["ecommerce", "E-commerce"]],
+  teamCapH: 8,
   defaultVideoStatuses: ["Pomysł", "Do przygotowania", "Scenariusz", "Do nagrania", "W produkcji", "Do montażu", "Do akceptacji", "Poprawki", "Gotowe", "Wykorzystane"],
   videoTools: ["Kling", "Runway", "HeyGen", "Sora", "Inne"],
   campaignStatuses: [["plan", "Planowana"], ["akceptacja", "Do akceptacji"], ["aktywna", "Aktywna"], ["wstrzymana", "Wstrzymana"], ["zakonczona", "Zakończona"]],

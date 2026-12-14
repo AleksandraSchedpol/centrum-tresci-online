@@ -30,6 +30,7 @@
   /* ---------- nawigacja: ikony i układ paska bocznego ---------- */
   const NAV_ICONS = {
     dashboard: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    team: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3.5 19c.5-3.3 2.8-5 5.5-5s5 1.7 5.5 5M15 15c2.6-.2 4.6 1.2 5.5 4"/>',
     studio: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
     newsletter: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
     zadania: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 12.5l2.4 2.4 4.6-5.3"/>',
@@ -42,7 +43,7 @@
     more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   };
   /* Kolejność w pasku bocznym: moduły, Zasoby, kanały, Ustawienia na dole. Trasy i config.nav bez zmian. */
-  const NAV_LAYOUT = { main: ["dashboard", "zadania", "studio", "newsletter", "workspace", "performance"], res: ["brand", "wideo", "ai"] };
+  const NAV_LAYOUT = { main: ["dashboard", "zadania", "team", "studio", "newsletter", "workspace", "performance"], res: ["brand", "wideo", "ai"] };
   const groupById = (id) => CT.config.nav.find((g) => g.id === id);
   /* Liczniki tylko tam, gdzie wymagają działania: Content Studio (wersje wymagające uwagi), Workspace (czeka na akceptację). */
   function groupBadge(id) {
@@ -97,7 +98,8 @@
     add("Materiały", R().list("assets", (a) => m(a.name, a.description, (a.tags || []).join(" "), a.license)).map((a) => ({ label: a.name, sub: [a.type, a.width ? `${a.width}×${a.height}` : ""].filter(Boolean).join(", "), go: () => { CT.go("studio/biblioteka"); CT.actions["asset-open"]({ dataset: { id: a.id } }); } })));
     add("Newslettery", R().list("newsletters", (n) => m(n.title, n.subject, n.preheader, n.content, n.notes)).map((n) => ({ label: n.title, sub: `${(R().get("nlLists", n.listId) || {}).name || "Newsletter"}, ${n.date ? D.fmtFull(n.date) : "bez daty"}`, go: () => CT.go(`newsletter/plan?nl=${n.id}`) })));
     add("Wideo", R().list("videos", (x) => m(x.title, x.hook, x.script, x.prompt)).map((x) => ({ label: x.title, sub: `${x.track === "ai" ? "AI Video" : "In-house"}, ${x.status}`, go: () => { CT.go("wideo/produkcja"); CT.forms.video(x); } })));
-    add("Zadania", R().list("tasks", (k) => m(k.title, k.description)).map((k) => ({ label: k.title, sub: U.label(CT.config.taskStatuses, k.status), go: () => { CT.go("zadania/lista"); CT.forms.task(k); } })));
+    add("Zadania", R().myTasks((k) => m(k.title, k.description)).map((k) => ({ label: k.title, sub: U.label(CT.config.taskStatuses, k.status), go: () => { CT.go("zadania/lista"); CT.forms.task(k); } })));
+    add("Team", R().teamTasks((k) => m(k.title, k.effect)).map((k) => ({ label: k.title, sub: `${k.assigneeId ? R().memberName(k.assigneeId) : "Do przydzielenia"}, ${U.label(CT.config.teamStatuses, k.status)}`, go: () => { CT.go("team/tablica"); CT.actions["tm-edit"]({ dataset: { id: k.id } }); } })));
     add("Kampanie", R().list("campaigns", (c) => m(c.name, c.goal, c.description)).map((c) => ({ label: c.name, sub: U.label(CT.config.campaignStatuses, c.status), go: () => { CT.go("performance/reklamy"); CT.forms.campaign(c); } })));
     add("Okazje", R().list("events", (e) => m(e.title, e.notes)).map((e) => ({ label: e.title, sub: D.fmtFull(e.date), go: () => CT.go("brand/okazje") })));
     add("Konkurencja", R().list("competitors", (c) => m(c.name, c.industry, c.observations, c.notes)).map((c) => ({ label: c.name, sub: c.industry || "", go: () => CT.go("brand/konkurencja") })));

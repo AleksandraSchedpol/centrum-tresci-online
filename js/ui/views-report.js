@@ -18,7 +18,7 @@
     return [D.monthStart(t.slice(0, 7)), D.monthEnd(t.slice(0, 7))];
   }
   function inScope() {
-    const s = st(); const [a, b] = range(); const live = R().list("tasks", (t) => !t.archived);
+    const s = st(); const [a, b] = range(); const live = R().myTasks((t) => !t.archived);
     if (s.scope === "active") return live.filter(RL().taskActive);
     if (s.scope === "done") return live.filter((t) => { const d = t.status === "wykonane" ? doneAt(t) : ""; return d && d >= a && d <= b; });
     return live;
@@ -40,7 +40,7 @@
 
   function view() {
     const s = st(); const list = inScope(); const total = list.length; const today = D.today(); const [a, b] = range();
-    const live = R().list("tasks", (t) => !t.archived);
+    const live = R().myTasks((t) => !t.archived);
     const doneIn = live.filter((t) => { const d = t.status === "wykonane" ? doneAt(t) : ""; return d && d >= a && d <= b; }).length;
     const late = list.filter((t) => RL().taskActive(t) && RL().taskDue(t) && RL().taskDue(t) < today).length;
     const moved = list.filter((t) => RL().taskMoves(t) > 0); const mv = moved.reduce((n, t) => n + RL().taskMoves(t), 0);

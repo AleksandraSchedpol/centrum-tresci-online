@@ -101,7 +101,7 @@ CT.rules = (() => {
   const taskOpen = (t) => !t.archived && t.status !== "wykonane";
   const taskDue = (t) => t.eta || t.due || "";
   /* Aktywne zadania z terminem nie późniejszym niż `until` (bez filtra marki; filtr marki stosuje wywołujący). */
-  const tasksDueBy = (until) => R().list("tasks", (x) => taskActive(x) && taskDue(x) && taskDue(x) <= until);
+  const tasksDueBy = (until) => R().myTasks((x) => taskActive(x) && taskDue(x) && taskDue(x) <= until);
   /* Podzadania: liście drzewa (zadanie bez dzieci liczy się jako jeden krok). */
   const subLeaves = (list) => (list || []).flatMap((s) => ((s.children || []).length ? subLeaves(s.children) : [s]));
   const subDone = (s) => ((s.children || []).length ? subLeaves(s.children).every((x) => x.done) : !!s.done);
@@ -127,14 +127,14 @@ CT.rules = (() => {
   /* Zadania z pracą zaplanowaną w tygodniu: [{ t, own, subs }], najpierw W realizacji, potem wg początku planu. */
   function weekWork(a) {
     const b = D.addDays(a, 6);
-    return R().list("tasks", (t) => !t.archived && t.status !== "wykonane").map((t) => ({ t, own: planHit(t, a, b), subs: planSubs(t.subtasks, a, b) }))
+    return R().myTasks((t) => !t.archived && t.status !== "wykonane").map((t) => ({ t, own: planHit(t, a, b), subs: planSubs(t.subtasks, a, b) }))
       .filter((r) => r.own || r.subs.length)
       .sort((p, q) => STATUS_ORD[p.t.status] - STATUS_ORD[q.t.status] || (p.t.planFrom || "9").localeCompare(q.t.planFrom || "9"));
   }
   /* W realizacji, ale bez planu na tydzień (ani zadanie, ani żadne podzadanie). */
-  const noPlanTasks = (a) => { const b = D.addDays(a, 6); return R().list("tasks", (t) => !t.archived && t.status === "w_realizacji" && !planHit(t, a, b) && !planSubs(t.subtasks, a, b).length); };
+  const noPlanTasks = (a) => { const b = D.addDays(a, 6); return R().myTasks((t) => !t.archived && t.status === "w_realizacji" && !planHit(t, a, b) && !planSubs(t.subtasks, a, b).length); };
   /* Terminy zakończenia (bieżące) przypadające w tygodniu, zadania aktywne. */
-  const weekDeadlines = (a) => { const b = D.addDays(a, 6); return R().list("tasks", (t) => taskActive(t) && taskDue(t) >= a && taskDue(t) <= b).sort((x, y) => taskDue(x).localeCompare(taskDue(y))); };
+  const weekDeadlines = (a) => { const b = D.addDays(a, 6); return R().myTasks((t) => taskActive(t) && taskDue(t) >= a && taskDue(t) <= b).sort((x, y) => taskDue(x).localeCompare(taskDue(y))); };
   /* Zadania z postów (Etap F): WYLICZANE, nigdzie nie zapisywane. Jedno zadanie na post. Otwarte, dopóki któraś niezanulowana
      wersja nie jest zaplanowana ani opublikowana. Kroki: tytuł i filar (raz na post), tekst, grafika i zaplanowanie (na wersję).
      Zwracany obiekt ma kształt zadania, więc taskAlerts/taskProgress działają bez zmian. Opcjonalny filtr kanału z panelu. */
@@ -164,7 +164,7 @@ CT.rules = (() => {
     return out.sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
   }
   /* Cotygodniowe potwierdzenie: W realizacji oraz W kolejce z terminem w ciągu 14 dni. Sprawdzone = potwierdzone od początku tego tygodnia. */
-  const reviewable = () => R().list("tasks", (t) => !t.archived && (t.status === "w_realizacji" || (t.status === "w_kolejce" && taskDue(t) && dayDiff(taskDue(t), D.today()) <= 14)));
+  const reviewable = () => R().myTasks((t) => !t.archived && (t.status === "w_realizacji" || (t.status === "w_kolejce" && taskDue(t) && dayDiff(taskDue(t), D.today()) <= 14)));
   const reviewed = (t) => !!t.weekConfirmedAt && t.weekConfirmedAt >= D.weekStart(D.today());
   /* Przypomnienie po otwarciu aplikacji: od wybranego dnia tygodnia (1 = poniedziałek) aż wszystko będzie sprawdzone. */
   function reviewReminder() {
@@ -198,7 +198,7 @@ CT.rules = (() => {
       const w = warnings(v);
       if (w.length) res.attention.push(vItem(v, w[0]));
     }
-    for (const k of R().list("tasks", (x) => taskActive(x) && taskDue(x) && brandMatch(x.brandId))) {
+    for (const k of R().myTasks((x) => taskActive(x) && taskDue(x) && brandMatch(x.brandId))) {
       const due = taskDue(k);
       if (due < t) res.late.push(tItem(k, `Zadanie po terminie (${D.fmtDay(due)})`));
       else if (due <= we) res.attention.push(tItem(k, `Zadanie: termin ${D.fmtDay(due)}`));
@@ -306,6 +306,84 @@ CT.rules = (() => {
   };
 
   const approval = () => !!R().settings().approvalEnabled;
-  return { FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
+  /* --- Team (zadania zespołu: tasks z team: true) --- */
+  const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+  const teamOpen = (t) => !!t.team && !t.archived && t.status !== "wykonane";
+  const unassigned = (t) => !t.assigneeId;
+  const round2 = (n) => Math.round(n * 100) / 100;
+  /* Godziny planu na jeden dzień pracy: plan godzin rozłożony równo na dni pracy. */
+  const planPerDay = (t) => (t.estH > 0 && (t.planDays || []).length ? t.estH / t.planDays.length : 0);
+  /* Obciążenie osoby w dniu: suma planów otwartych zadań, za które odpowiada (pomoc drugiej osoby to jej wpis czasu, nie plan). */
+  const dayLoad = (personId, day, exceptId) => round2(R().teamTasks((t) => teamOpen(t) && t.assigneeId === personId && t.id !== exceptId && (t.planDays || []).includes(day))
+    .reduce((s, t) => s + planPerDay(t), 0));
+  const capOf = (personId) => { const m = R().get("team", personId); return m && m.capH > 0 ? m.capH : CT.config.teamCapH; };
+  /* Dni, w których zadanie (z jego planem) przekracza limit godzin osoby: [{ day, load, cap }]. */
+  function overloadDays(t) {
+    if (!t.assigneeId) return [];
+    const cap = capOf(t.assigneeId);
+    return (t.planDays || []).map((day) => ({ day, load: round2(dayLoad(t.assigneeId, day, t.id) + planPerDay(t)), cap })).filter((x) => x.load > x.cap + 1e-9);
+  }
+  const spentH = (t) => round2((t.timeEntries || []).reduce((s, e) => s + (Number(e.hours) || 0), 0));
+  /* Czy zadanie czeka na inne (zależność od niezakończonego zadania). */
+  const blockedBy = (t) => { const d = t.dependsOn ? R().get("tasks", t.dependsOn) : null; return d && d.status !== "wykonane" && !d.archived ? d : null; };
+  /* Walidacja wpisu czasu: zwraca komunikat błędu albo "". Czas liczy się działowi zadania, więc zadanie musi mieć osobę i dział. */
+  function timeEntryIssue(t, e) {
+    if (!t || !t.team) return "To nie jest zadanie zespołu.";
+    if (!t.assigneeId) return "Najpierw przypisz osobę do zadania.";
+    if (!t.dept) return "Ustaw dział zadania (Digital albo E-commerce), żeby czas został rozliczony.";
+    if (!e || ![t.assigneeId, ...(t.withIds || [])].includes(e.personId)) return "Czas może wpisać odpowiedzialny albo osoba pracująca razem z nim.";
+    const h = Number(String(e.hours == null ? "" : e.hours).replace(",", "."));
+    if (!(h > 0) || h > 24) return "Godziny muszą być liczbą większą od 0 i nie większą niż 24.";
+    if (e.date && !isDay(e.date)) return "Niepoprawna data wpisu czasu.";
+    return "";
+  }
+  /* Rozliczenie działów w zakresie dat (włącznie): liczba zadań (zaplanowanych na dni zakresu lub z wpisem czasu) i godziny z wpisów czasu.
+     Zadania „Do przydzielenia” i bez działu są policzone osobno (nie wpadają do żadnego działu). */
+  function deptReport(from, to) {
+    const inR = (d) => d >= from && d <= to;
+    const rows = Object.fromEntries(CT.config.teamDepts.map(([k, l]) => [k, { key: k, label: l, tasks: 0, done: 0, plannedH: 0, spentH: 0, byPerson: {} }]));
+    const res = { rows, noDept: 0, queue: 0 };
+    R().teamTasks((t) => !t.archived).forEach((t) => {
+      const mine = (t.planDays || []).some(inR) || (t.timeEntries || []).some((e) => inR(e.date));
+      if (!t.assigneeId) { if (t.status !== "wykonane") res.queue++; return; }
+      if (!mine) return;
+      const r = rows[t.dept]; if (!r) { res.noDept++; return; }
+      r.tasks++; if (t.status === "wykonane") r.done++;
+      r.plannedH = round2(r.plannedH + (t.planDays || []).filter(inR).length * planPerDay(t));
+      (t.timeEntries || []).filter((e) => inR(e.date)).forEach((e) => { r.spentH = round2(r.spentH + e.hours); r.byPerson[e.personId] = round2((r.byPerson[e.personId] || 0) + e.hours); });
+    });
+    return res;
+  }
+  /* Rozliczenie osób w zakresie dat: dla każdej osoby (także nieaktywnej, jeśli ma dane) godziny z wpisów czasu per dział, plan godzin
+     i liczba zadań, za które odpowiada. Wpis czasu liczy się osobie, która go wpisała, a działowi zadania. */
+  function personReport(from, to) {
+    const inR = (d) => d >= from && d <= to; const rows = {};
+    const row = (id) => (rows[id] = rows[id] || { id, tasks: 0, done: 0, plannedH: 0, spentH: 0, byDept: {} });
+    R().teamTasks((t) => !t.archived).forEach((t) => {
+      const days = (t.planDays || []).filter(inR); const es = (t.timeEntries || []).filter((e) => inR(e.date));
+      if (t.assigneeId && (days.length || es.length)) {
+        const r = row(t.assigneeId); r.tasks++; if (t.status === "wykonane") r.done++; r.plannedH = round2(r.plannedH + days.length * planPerDay(t));
+      }
+      es.forEach((e) => { const r = row(e.personId); r.spentH = round2(r.spentH + e.hours); const k = t.dept || ""; r.byDept[k] = round2((r.byDept[k] || 0) + e.hours); });
+    });
+    return Object.values(rows);
+  }
+  /* Co wymaga uwagi w Team: do przydzielenia, przekroczony limit godzin, zadanie czeka na inne, termin minął, brak działu. */
+  function teamAttention() {
+    const out = []; const today = D.today();
+    R().teamTasks(teamOpen).forEach((t) => {
+      if (unassigned(t)) out.push({ t, kind: "przydziel", s: 1, x: "Do przydzielenia: wskaż osobę, dział i dni" });
+      else {
+        if (!t.dept) out.push({ t, kind: "dzial", s: 1, x: "Brak działu do rozliczenia" });
+        const o = overloadDays(t); if (o.length) out.push({ t, kind: "limit", s: 2, x: `Przekroczony limit godzin: ${o.map((d) => `${D.fmtDay(d.day)} ${d.load} h z ${d.cap} h`).join(", ")}` });
+      }
+      const b = blockedBy(t); if (b) out.push({ t, kind: "zaleznosc", s: 1, x: `Czeka na zadanie: ${b.title}` });
+      if (t.due && t.due < today) out.push({ t, kind: "termin", s: 2, x: `Termin minął ${dayDiff(today, t.due)} dn. temu` });
+    });
+    return out.sort((a, b) => b.s - a.s);
+  }
+
+  return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamAttention,
+    FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
     weekAlerts, rhythmGaps, needsAttention, fileChecks, engagement };
 })();

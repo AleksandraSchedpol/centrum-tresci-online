@@ -49,7 +49,7 @@
   /* ---------- Przegląd (mix) ---------- */
   CT.views["dashboard/przeglad"] = () => {
     const t = D.today(); const a = D.weekStart(t); const b = D.addDays(a, 6);
-    const tasks = R().list("tasks", (x) => !x.archived);
+    const tasks = R().myTasks((x) => !x.archived);
     const alerts = tasks.filter((x) => RL().taskAlerts(x).some((y) => y.s === 2)).length;
     const rv = RL().reviewable(); const rvDone = rv.filter(RL().reviewed).length;
     const wa = RL().weekAlerts(); const late = wa.late.length;
@@ -93,7 +93,7 @@
   }
   CT.views["dashboard/zadania"] = () => {
     const t = D.today(); const a = D.weekStart(t); const nx = D.addDays(a, 7);
-    const all = R().list("tasks", (x) => !x.archived); const N = all.length || 1; const act = all.filter(RL().taskActive);
+    const all = R().myTasks((x) => !x.archived); const N = all.length || 1; const act = all.filter(RL().taskActive);
     const cnt = (k) => all.filter((x) => x.status === k).length;
     const bar = (l, n, color) => `<div class="ovbr"><span>${esc(l)}</span><div class="ovmt"><i style="width:${(n / N) * 100}%;background:${color}"></i></div><b>${n}</b></div>`;
     const kStatus = ["w_realizacji", "w_kolejce", "pomysly"].map((k) => `<div class="ovkp" style="--c:${SCOL[k]}"><small>${sLabel(k)}</small><b>${cnt(k)}</b><div class="ovmt"><i style="width:${(cnt(k) / N) * 100}%;background:${SCOL[k]}"></i></div></div>`).join("");

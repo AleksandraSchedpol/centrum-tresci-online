@@ -67,7 +67,7 @@
     const open = r.q.get("task");
     if (open && R().get("tasks", open) && !U.state.taskOpened) { U.state.taskOpened = open; setTimeout(() => openCard(open), 0); }
     const by = f("by") || "status"; const prio = f("pr"); const alertOnly = f("alert") === "1"; const showArch = f("arch") === "1";
-    const all = R().list("tasks");
+    const all = R().myTasks();
     const match = (t) => (!prio || t.priority === prio) && (!alertOnly || RL().taskAlerts(t).some((a) => a.s === 2))
       && U.match(f("q"), t.title, t.description, t.group, t.taskBrand, t.partner, t.type, t.direction, t.salesChannel);
     const live = all.filter((t) => !t.archived && match(t));
@@ -299,7 +299,7 @@
     if (f.size > 5 * 1024 * 1024) { rep.innerHTML = `<div class="notice warn">Plik jest za duży (${Math.round(f.size / 1024)} kB). Limit: 5 MB.</div>`; return; }
     const res = CT.taskImport.parse(await f.arrayBuffer()); imp = res;
     const subs = res.tasks.reduce((n, t) => n + countSubs(t.subtasks), 0);
-    const exist = res.tasks.filter((t) => R().list("tasks", (x) => !x.archived && x.title.trim().toLowerCase() === t.title.trim().toLowerCase()).length).length;
+    const exist = res.tasks.filter((t) => R().myTasks((x) => !x.archived && x.title.trim().toLowerCase() === t.title.trim().toLowerCase()).length).length;
     const nv = Object.entries(res.newValues).flatMap(([l, a]) => a.map((v) => `${({ groups: "Grupa", brands: "Marka", directions: "Kierunek", types: "Typ", channels: "Kanał" })[l]}: ${v}`));
     const canGo = res.tasks.length > 0;
     rep.innerHTML = `<div class="tkimpsum"><div><b>${res.tasks.length}</b><small>zadań głównych</small></div><div><b>${subs}</b><small>podzadań</small></div><div><b>${res.tasks.length - exist}</b><small>nowych</small></div><div><b>${exist}</b><small>już istnieje (ta sama nazwa)</small></div></div>
