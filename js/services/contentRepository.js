@@ -544,6 +544,13 @@ CT.repo = (() => {
     pushHist(t, ev("usuniecie_wpisu_czasu", `Usunięto wpis czasu: ${memberName(en.personId) || "?"}, ${en.hours} h, ${en.date}`, en.hours, null));
     t.updatedAt = D.nowISO(); commit(); return en;
   }
+  /* Team: zapis przekazania listy pracownikowi (dzień + wpis w historii). Dotyczy zadań, które trafiły do wyeksportowanej listy. */
+  function markHandedOver(ids, label) {
+    let n = 0;
+    (ids || []).forEach((id) => { const t = get("tasks", id); if (!t || !t.team || t.deleted) return;
+      t.handedAt = D.today(); t.updatedAt = D.nowISO(); pushHist(t, ev("przekazanie", `Przekazano na liście dla: ${memberName(t.assigneeId) || "?"}${label ? " (" + label + ")" : ""}`)); n++; });
+    if (n) commit(); return n;
+  }
   /* Team: usunięcie zadania. Rekord zostaje (deleted: true) z historią i wpisami czasu, żeby Rozliczenie się nie zmieniło.
      Znika z tablicy, wyszukiwarki, limitów i zależności. */
   function deleteTeamTask(id) {
@@ -655,7 +662,7 @@ CT.repo = (() => {
     applyFeedOrderToDates, schedule, setTemplate, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
     markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
     saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport,
-    addTimeEntry, removeTimeEntry, saveMember, deleteTeamTask };
+    addTimeEntry, removeTimeEntry, saveMember, deleteTeamTask, markHandedOver };
   const guarded = {};
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 

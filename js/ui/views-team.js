@@ -35,6 +35,7 @@
         <div class="tkmeta">${t.dept ? pill(deptName(t.dept), DCOL[t.dept]) : pill("Dział do ustalenia", DCOL[""])}${pill(stName(t.status), STCOL[t.status])}
           <span class="tkf"><small>Plan</small>${esc(t.assigneeId ? planText(t) : "czeka na przydział")}</span>
           ${t.assigneeId ? `<span class="tkf"><small>Czas</small>${nf(spent)}${t.estH ? " / " + nf(t.estH) : ""} h</span>` : ""}
+          ${t.assigneeId && t.status !== "wykonane" ? (t.handedAt ? `<span class="tkf"><small>Przekazano</small>${esc(D.fmtDay(t.handedAt))}</span>` : pill("nieprzekazane", "#8A949A")) : ""}
           ${(t.withIds || []).length ? `<span class="tkf"><small>Razem z</small>${esc(t.withIds.map(pname).join(", "))}</span>` : ""}
           ${p ? `<span class="tkpill">${p.done}/${p.total}</span>` : ""}</div>
         ${al.length || bl ? `<div class="tkal">${al.map((a) => `<span class="al s${a.s}">${a.s === 2 ? "⚠" : "●"} ${esc(a.x)}</span>`).join("")}</div>` : ""}</div>
@@ -59,7 +60,7 @@
     const bars = days.map((d) => { const h = RL().dayLoad(m.id, d); const over = h > cap + 1e-9;
       return `<div class="tmday${over ? " over" : ""}" title="${esc(dayLabel(d))}: ${nf(h)} h z ${nf(cap)} h"><b>${DAYL[days.indexOf(d)]}</b><span class="tmbar"><i style="height:${Math.min(100, (h / cap) * 100)}%"></i></span><small>${nf(h)}</small></div>`; }).join("");
     const open = tasks.filter((t) => t.status !== "wykonane").length;
-    return `<section class="tkband"><div class="tkbh" style="--c:#1F5F5C"><h2>${esc(m.name)}</h2><small>${esc(m.role || "")} ${open ? `· ${open} w toku` : ""}</small><div class="tmload" aria-label="Obciążenie dni (limit ${nf(cap)} h)">${bars}</div></div>
+    return `<section class="tkband"><div class="tkbh" style="--c:#1F5F5C"><h2>${esc(m.name)}</h2><small>${esc(m.role || "")} ${open ? `· ${open} w toku` : ""}</small><button class="btn small ghost" data-act="tm-xlsx" data-person="${m.id}" title="Lista zadań tygodnia w Excelu do wysłania osobie">Pobierz listę (Excel)</button><div class="tmload" aria-label="Obciążenie dni (limit ${nf(cap)} h)">${bars}</div></div>
       ${tasks.length ? tasks.map(row).join("") : `<p class="muted small tkempty">Brak zadań w tym widoku.</p>`}</section>`;
   }
   function board() {
@@ -81,7 +82,7 @@
     const unplanned = all.filter((t) => t.assigneeId && t.status !== "wykonane" && !(t.planDays || []).length).length;
     const a2 = att.filter((x) => x.kind === "limit" || x.kind === "termin").length;
     return U.head("Team", `Tydzień ${esc(D.fmtDay(days[0]))} – ${esc(D.fmtDay(D.addDays(days[0], 6)))} ${days[0].slice(0, 4)}. Zadania zespołu są osobno od Twoich „Moje zadania”.`,
-      `<button class="btn ghost" data-act="tm-week" data-off="-7">‹ Poprzedni tydzień</button><button class="btn ghost" data-act="tm-week" data-off="0">Ten tydzień</button><button class="btn ghost" data-act="tm-week" data-off="7">Następny ›</button><button class="btn primary" data-act="tm-new">+ Nowe zadanie dla zespołu</button>`)
+      `<button class="btn ghost" data-act="tm-xlsx" data-person="all" title="Jeden plik, osobny arkusz dla każdej osoby">Listy zespołu (Excel)</button><button class="btn ghost" data-act="tm-week" data-off="-7">‹ Poprzedni tydzień</button><button class="btn ghost" data-act="tm-week" data-off="0">Ten tydzień</button><button class="btn ghost" data-act="tm-week" data-off="7">Następny ›</button><button class="btn primary" data-act="tm-new">+ Nowe zadanie dla zespołu</button>`)
       + `<div class="rpkpi">${kpi(queue.length, "do przydzielenia", queue.length ? "warn" : "")}${kpi(all.filter((t) => t.assigneeId && t.status === "w_realizacji").length, "w realizacji")}${kpi(all.filter((t) => t.status === "do_sprawdzenia").length, "do sprawdzenia")}${kpi(unplanned, "przydzielone bez dni")}${kpi(a2, "limit lub termin", a2 ? "bad" : "")}</div>`
       + (ms.length ? bar + body : U.empty("Najpierw dodaj osoby zespołu (np. Nikodem, Alicja). Potem przydzielisz im zadania.", `<button class="btn primary" data-act="go" data-route="team/osoby">Dodaj osoby</button>`));
   }
@@ -105,6 +106,38 @@
   };
   CT.actions["tm-time-del"] = (el) => { R().removeTimeEntry(el.dataset.id, el.dataset.eid); U.toast("Usunięto wpis czasu."); };
   document.addEventListener("keydown", (e) => { const m = e.target.closest && e.target.closest(".tmm[data-act]"); if (m && e.target === m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); CT.actions["tm-toggle"](m); } });
+
+  /* ---------- eksport listy zadań do Excela (do wysłania pracownikowi) ---------- */
+  const plain = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  /* Zadania osoby na wybrany tydzień tablicy: z dniami w tym tygodniu albo bez dni, bez wykonanych. */
+  function listFor(m) {
+    const a = weekDays()[0]; const b = D.addDays(a, 6);
+    return R().teamTasks((t) => !t.archived && t.assigneeId === m.id && t.status !== "wykonane" && ((t.planDays || []).length ? t.planDays.some((d) => d >= a && d <= b) : true))
+      .sort((x, y) => ((x.planDays || [])[0] || "9").localeCompare(((y.planDays || [])[0] || "9")) || x.title.localeCompare(y.title, "pl"));
+  }
+  function sheetFor(m, tasks) {
+    const X = CT.xlsx.S; const a = weekDays()[0]; const b = D.addDays(a, 6);
+    const rows = [[{ v: `Lista zadań: ${m.name}`, s: X.title }], [{ v: `Tydzień ${D.fmtDay(a)} – ${D.fmtDay(b)} ${b.slice(0, 4)}. Przekazano ${D.fmtFull(D.today())}. Uzupełnij żółte pola: Wykonane, Godziny faktyczne, Uwagi.`, s: X.note }],
+      ["Lp", "Zadanie / podzadanie", "Efekt (po czym poznasz, że zrobione)", "Dni pracy", "Plan (h)", "Termin", "Wykonane", "Godziny faktyczne", "Uwagi"].map((v) => ({ v, s: X.head }))];
+    const inp = (v = "") => ({ v, s: X.input });
+    if (!tasks.length) rows.push([{ v: "", s: X.sub }, { v: "Brak zadań na ten tydzień.", s: X.sub }]);
+    tasks.forEach((t, i) => {
+      rows.push([{ v: i + 1, s: X.task }, { v: t.title, s: X.task }, { v: t.effect || "", s: X.task }, { v: (t.planDays || []).length ? t.planDays.map(dayLabel).join(", ") : "bez dni", s: X.task },
+        { v: t.estH || "", s: X.task }, { v: t.due ? D.fmtFull(t.due) : "", s: X.task }, inp(), inp(), inp()]);
+      (t.subtasks || []).forEach((sb) => rows.push([{ v: "", s: X.sub }, { v: "   • " + sb.title, s: X.sub }, { v: "", s: X.sub }, { v: "", s: X.sub }, { v: "", s: X.sub }, { v: "", s: X.sub }, inp(RL().subDone(sb) ? "TAK" : ""), inp(), inp()]));
+    });
+    return { name: m.name, rows, cols: [5, 46, 38, 24, 9, 14, 14, 12, 36], freezeRow: 3, landscape: true, validations: [{ sqref: `G4:G${Math.max(4, rows.length)}`, list: ["TAK", "CZĘŚCIOWO", "NIE"] }] };
+  }
+  CT.actions["tm-xlsx"] = (el) => {
+    const who = el.dataset.person; const ms = who === "all" ? members() : members().filter((m) => m.id === who);
+    const pack = ms.map((m) => ({ m, tasks: listFor(m) })).filter((p) => p.tasks.length || who !== "all");
+    if (!pack.length || !pack.some((p) => p.tasks.length)) { U.toast("Brak zadań do przekazania na ten tydzień."); return; }
+    const blob = CT.xlsx.build(pack.map((p) => sheetFor(p.m, p.tasks)));
+    const a = weekDays()[0]; const name = `lista-zadan-${who === "all" ? "zespol" : plain(ms[0].name)}-${a}.xlsx`;
+    CT.xlsx.save(blob, name);
+    const ids = pack.flatMap((p) => p.tasks.map((t) => t.id)); R().markHandedOver(ids, `lista z ${D.fmtDay(D.today())}`);
+    U.toast(`Pobrano ${name}: ${ids.length} ${ids.length === 1 ? "zadanie" : "zadań"}. Oznaczono jako przekazane.`);
+  };
 
   /* ---------- karta „Przypisz zadanie” ---------- */
   function openCard(id, preset) {

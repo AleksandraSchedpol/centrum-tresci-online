@@ -63,7 +63,7 @@ CT.mockData = {
       /* Team: team=true to zadanie zespołu (poza „Moje zadania”). assigneeId puste = „Do przydzielenia”. dept: "digital" | "ecommerce" | "".
          planDays: dni pracy (RRRR-MM-DD), estH: plan godzin rozłożony równo na planDays, effect: kryterium ukończenia,
          dependsOn: id zadania, od którego zależy, timeEntries: [{id,personId,date,hours,note,at}]. */
-      team: false, deleted: false, assigneeId: "", withIds: [], dept: "", planDays: [], estH: null, effect: "", dependsOn: "", timeEntries: [],
+      team: false, deleted: false, handedAt: "", assigneeId: "", withIds: [], dept: "", planDays: [], estH: null, effect: "", dependsOn: "", timeEntries: [],
     }, o);
   },
   /* Osoba z zespołu (kolekcja team). Bez konta w aplikacji: zadania i czas wpisuje użytkowniczka. capH: limit godzin dziennie. */
