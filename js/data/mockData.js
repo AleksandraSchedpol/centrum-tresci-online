@@ -4,7 +4,7 @@ CT.mockData = {
   defaultSettings() {
     return {
       role: "smm",
-      railCollapsed: false, hideHowto: false, hideAnHelp: false,
+      railCollapsed: false, sceneOff: false, hideHowto: false, hideAnHelp: false,
       remindDays: 10,
       approvalEnabled: false,
       users: { smm: "Social Media Manager", przelozony: "Przełożony" },

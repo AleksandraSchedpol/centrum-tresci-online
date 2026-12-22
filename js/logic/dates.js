@@ -26,10 +26,12 @@ CT.dates = (() => {
   const monthLabel = (ym) => { const [y, m] = ym.split("-").map(Number); return `${MONTHS[m - 1]} ${y}`; };
   const fmtDay = (s) => { if (!s) return "brak daty"; const t = toUTC(s); return `${t.getUTCDate()} ${MONTHS_GEN[t.getUTCMonth()]}`; };
   const fmtFull = (s) => (s ? `${fmtDay(s)} ${s.slice(0, 4)}` : "brak daty");
+  /* dzień zdarzenia zapisanego jako ISO UTC, w strefie Europe/Warsaw */
+  const dayOf = (iso) => (iso ? dayFmt.format(new Date(iso)) : "");
   const fmtTs = (iso) => (iso ? tsFmt.format(new Date(iso)) : "brak");
   const quarterOf = (ym) => `${ym.slice(0, 4)}-Q${Math.floor((Number(ym.slice(5, 7)) - 1) / 3) + 1}`;
   const quarterRange = (q) => { const y = q.slice(0, 4); const n = Number(q.slice(-1)); const sm = String((n - 1) * 3 + 1).padStart(2, "0"); const em = String(n * 3).padStart(2, "0"); return [`${y}-${sm}-01`, monthEnd(`${y}-${em}`)]; };
 
   return { today, nowTime, nowISO, toUTC, fromUTC, addDays, dow, weekStart, monthStart, monthEnd, addMonths, monthLabel,
-           fmtDay, fmtFull, fmtTs, quarterOf, quarterRange, MONTHS, MONTHS_GEN, DOWS, DOW_FULL, DOW_ACC };
+           dayOf, fmtDay, fmtFull, fmtTs, quarterOf, quarterRange, MONTHS, MONTHS_GEN, DOWS, DOW_FULL, DOW_ACC };
 })();

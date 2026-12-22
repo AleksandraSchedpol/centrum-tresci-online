@@ -169,7 +169,61 @@ CT.rules = (() => {
     const day = (D.dow(D.today()) + 6) % 7 + 1; const from = Number((R().settings() || {}).taskReviewDay) || 1;
     return day >= from ? { pending: pend, total: items.length } : null;
   }
-  /* Ekran „Na dziś”: jedna lista spraw z zadań, postów, newsletterów i Team. Tylko odczyt, nic nie jest zapisywane.
+  /* --- Mój dzień i Mapa tygodnia: wszystko wyliczane z istniejących danych, nic nie jest zapisywane --- */
+  const taskDoneDay = (t) => { if (t.status !== "wykonane") return ""; const e = (t.history || []).filter((x) => x.type === "zmiana_statusu" && x.to === "wykonane").pop(); return e ? D.dayOf(e.at) : ""; };
+  /* Zamknięte od dnia a do dnia b: własne zadania, opublikowane posty (jeden post liczy się raz) i wysłane newslettery. */
+  function closedIn(a, b) {
+    const hit = (d) => !!d && d >= a && d <= b; const posts = new Map();
+    R().list("versions", (v) => inFilter(v) && v.status === "opublikowany" && hit(D.dayOf(v.publishedAt))).forEach((v) => { if (!posts.has(v.postId)) posts.set(v.postId, v); });
+    const tasks = R().myTasks((t) => hit(taskDoneDay(t))); const newsletters = R().list("newsletters", (n) => n.status === "wyslany" && hit(D.dayOf(n.sentAt)));
+    return { tasks, posts: [...posts.values()], newsletters, n: tasks.length + posts.size + newsletters.length };
+  }
+  /* Własne otwarte zadania tygodnia: plan pracy albo termin w tygodniu; w bieżącym tygodniu także zaległe. */
+  function weekTasks(a) {
+    const b = D.addDays(a, 6); const t = D.today(); const cur = t >= a && t <= b; const PR = { "A+": 0, B: 1, C: 2, D: 3 }; const pr = (x) => (x.priority in PR ? PR[x.priority] : 2);
+    const due = (k) => (taskActive(k) ? taskDue(k) : "");
+    return R().myTasks(taskOpen).filter((k) => planHit(k, a, b) || planSubs(k.subtasks, a, b).length || (due(k) && due(k) <= b && (due(k) >= a || cur)))
+      .sort((x, y) => (due(y) && due(y) < t ? 1 : 0) - (due(x) && due(x) < t ? 1 : 0) || (y.hard ? 1 : 0) - (x.hard ? 1 : 0) || pr(x) - pr(y) || (due(x) || "9").localeCompare(due(y) || "9"));
+  }
+  /* Paski mapy tygodnia (poniedziałek a): { mine, posts, people, queue }. Pasek: from, to (przycięte do tygodnia), due = termin zakończenia. */
+  function weekLanes(a) {
+    const b = D.addDays(a, 6); const t = D.today(); const cut = (f, e) => ({ from: f < a ? a : f, to: e > b ? b : e });
+    const mine = [];
+    for (const k of R().myTasks(taskOpen)) {
+      const bars = [...(planHit(k, a, b) ? [k] : []), ...planSubs(k.subtasks, a, b)].map((n) => ({ id: k.id, title: n === k ? k.title : `${n.title} (${k.title})`, ...cut(n.planFrom, n.planTo || n.planFrom) }));
+      const due = taskActive(k) ? taskDue(k) : "";
+      if (due && due >= a && due <= b) { const on = bars.find((x) => x.from <= due && x.to >= due); if (on) on.due = due; else bars.push({ id: k.id, title: k.title, from: due, to: due, due }); }
+      bars.forEach((x) => { x.late = !!due && due < t; }); mine.push(...bars);
+    }
+    const posts = new Map();
+    R().list("versions", (v) => inFilter(v) && v.status !== "anulowany" && v.date >= a && v.date <= b).forEach((v) => {
+      const key = `${v.postId}|${v.date}`; const done = v.status === "opublikowany"; const p = posts.get(key);
+      const miss = done ? [] : issues(v);
+      if (p) { p.where.push(R().chName(v.channelId)); p.done = p.done && done; miss.forEach((m) => { if (!p.miss.includes(m)) p.miss.push(m); }); if (!p.assetId) p.assetId = (v.assetIds || [])[0]; return; }
+      posts.set(key, { id: v.id, route: `post/${v.postId}?v=${v.id}`, title: R().postTitle(v), from: v.date, to: v.date, time: v.time || "", assetId: (v.assetIds || [])[0], where: [R().chName(v.channelId)], done, miss });
+    });
+    const news = R().list("newsletters", (n) => n.date && n.date >= a && n.date <= b && n.status !== "anulowany").map((n) => ({ id: n.id, route: `newsletter/plan?nl=${n.id}`, title: `Newsletter: ${n.title}`, from: n.date, to: n.date, time: "", where: [], done: n.status === "wyslany", miss: [], nl: true }));
+    const people = R().list("team", (m) => m.active !== false).sort((x, y) => (x.order || 0) - (y.order || 0)).map((m) => {
+      const bars = [];
+      R().teamTasks((k) => teamOpen(k) && k.assigneeId === m.id).forEach((k) => {
+        const ds = [...new Set(k.planDays || [])].filter((d) => d >= a && d <= b).sort(); let run = null;
+        ds.forEach((d) => { if (run && D.addDays(run.to, 1) === d) run.to = d; else { run = { id: k.id, title: k.title, from: d, to: d }; bars.push(run); } });
+        if (k.due && k.due >= a && k.due <= b) { const on = bars.find((x) => x.id === k.id && x.from <= k.due && x.to >= k.due); if (on) on.due = k.due; else bars.push({ id: k.id, title: k.title, from: k.due, to: k.due, due: k.due }); }
+        bars.forEach((x) => { if (x.id === k.id) x.late = !!k.due && k.due < t; });
+      });
+      return { id: m.id, name: m.name, cap: capOf(m.id), bars, hours: [0, 1, 2, 3, 4, 5, 6].map((i) => dayLoad(m.id, D.addDays(a, i))) };
+    });
+    return { mine, posts: [...posts.values(), ...news].sort((x, y) => x.from.localeCompare(y.from) || x.time.localeCompare(y.time)), people, queue: R().teamTasks((k) => teamOpen(k) && unassigned(k)) };
+  }
+  /* Postęp tygodnia: zamknięte i otwarte sprawy własne (zadania, posty, newslettery). Zespół ma osobne rozliczenie. */
+  function weekProgress(a) {
+    const b = D.addDays(a, 6); const t = D.today(); const cur = t >= a && t <= b; const hit = (d) => !!d && d <= b && (d >= a || cur);
+    const vs = R().list("versions", (v) => inFilter(v) && !FINAL.includes(v.status) && hit(v.date)); const uniq = (l) => new Set(l.map((v) => v.postId)).size;
+    const tasks = weekTasks(a); const posts = uniq(vs); const nl = R().list("newsletters", (n) => hit(n.date) && !["wyslany", "anulowany"].includes(n.status)); const done = closedIn(a, b).n;
+    return { done, total: done + tasks.length + posts + nl.length, posts,
+      late: tasks.filter((k) => taskActive(k) && taskDue(k) && taskDue(k) < t).length + uniq(vs.filter((v) => v.date < t)) + nl.filter((n) => n.date < t).length };
+  }
+  /* Ekran „Mój dzień”: jedna lista spraw z zadań, postów, newsletterów i Team. Tylko odczyt, nic nie jest zapisywane.
      late = termin minął; today = termin dziś albo praca zaplanowana na dziś; team = to, co czeka na decyzję użytkowniczki;
      week = kolejne 7 dni. Jedna sprawa = jeden wiersz: wersje tego samego posta z tym samym dniem i powodem są łączone.
      Filtr kanału z panelu dotyczy wyłącznie postów, żeby nie ukrywał zadań. */
@@ -398,5 +452,5 @@ CT.rules = (() => {
 
   return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamAttention,
     FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, relDay, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
-    dayAgenda, rhythmGaps, needsAttention, fileChecks, engagement };
+    dayAgenda, closedIn, weekTasks, weekLanes, weekProgress, rhythmGaps, needsAttention, fileChecks, engagement };
 })();
