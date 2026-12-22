@@ -90,11 +90,6 @@ CT.rules = (() => {
     return { text, gfx, missing, days, level, label, gap: level === "soft" || level === "active" };
   }
 
-  function vItem(v, text) {
-    const ch = R().get("channels", v.channelId);
-    return { kind: "version", id: v.id, date: v.date, status: displayStatus(v), title: R().postTitle(v),
-      sub: `${ch ? ch.name : ""}, ${D.fmtDay(v.date)}${v.time ? " " + v.time : ""}. ${text}`, route: `post/${v.postId}?v=${v.id}` };
-  }
   /* Zadania: aktywne = nie w archiwum, W realizacji lub W kolejce (Pomysły i Wykonane nie alarmują).
      Bieżący termin to nowy termin zakończenia (eta), a gdy go brak, termin zakończenia (due). */
   const taskActive = (t) => !t.archived && ["w_realizacji", "w_kolejce"].includes(t.status);
@@ -108,14 +103,16 @@ CT.rules = (() => {
   const taskProgress = (t) => { const l = subLeaves(t.subtasks); return l.length ? { done: l.filter((x) => x.done).length, total: l.length } : null; };
   /* Ile razy przesunięto termin (zdarzenia nowego terminu; stary wpis eta bez historii liczy się jako jedno). */
   const taskMoves = (t) => Math.max((t.history || []).filter((e) => e.type === "zmiana_nowego_terminu" && e.to).length, t.eta ? 1 : 0);
+  /* Względny opis dnia, jeden dla całej aplikacji: „minął wczoraj”, „dziś”, „jutro”, „za 4 dni”. */
+  const relDay = (d) => { const n = dayDiff(d, D.today()); return n < -1 ? `minął ${-n} dni temu` : n === -1 ? "minął wczoraj" : n === 0 ? "dziś" : n === 1 ? "jutro" : `za ${n} dni`; };
   const dayDiff = (a, b) => Math.round((new Date(a + "T12:00:00Z") - new Date(b + "T12:00:00Z")) / 864e5);
   /* Alerty zadania: s=2 pilne, s=1 uwaga. Dotyczą tylko zadań aktywnych. */
   function taskAlerts(t) {
     const out = []; if (!taskActive(t)) return out;
     const cur = taskDue(t); if (!cur) return out;
     const d = dayDiff(cur, D.today()); const hd = t.hard ? " (nieprzekładalne)" : "";
-    if (d < 0) out.push({ s: 2, x: `${t.eta ? "Nowy termin minął " : "Termin minął "}${-d} dn. temu${hd}${t.eta ? "" : ", ustal nowy"}` });
-    else if (d <= 7) out.push({ s: 1, x: `Termin za ${d} dn.${hd}` });
+    if (d < 0) out.push({ s: 2, x: `${t.eta ? "Nowy termin" : "Termin"} ${relDay(cur)}${hd}${t.eta ? "" : ", ustal nowy"}` });
+    else if (d <= 7) out.push({ s: 1, x: `Termin ${relDay(cur)}${hd}` });
     return out;
   }
   /* Plan realizacji (planFrom/planTo) zadań i podzadań: co jest do pracy w danym tygodniu (a..b).
@@ -172,48 +169,64 @@ CT.rules = (() => {
     const day = (D.dow(D.today()) + 6) % 7 + 1; const from = Number((R().settings() || {}).taskReviewDay) || 1;
     return day >= from ? { pending: pend, total: items.length } : null;
   }
-  function tItem(t, text) {
-    return { kind: "task", id: t.id, date: taskDue(t), status: null, title: t.title, sub: text, route: `zadania/lista?task=${t.id}` };
-  }
+  /* Ekran „Na dziś”: jedna lista spraw z zadań, postów, newsletterów i Team. Tylko odczyt, nic nie jest zapisywane.
+     late = termin minął; today = termin dziś albo praca zaplanowana na dziś; team = to, co czeka na decyzję użytkowniczki;
+     week = kolejne 7 dni. Jedna sprawa = jeden wiersz: wersje tego samego posta z tym samym dniem i powodem są łączone.
+     Filtr kanału z panelu dotyczy wyłącznie postów, żeby nie ukrywał zadań. */
+  function dayAgenda() {
+    const t = D.today(); const end = D.addDays(t, 7);
+    const res = { late: [], today: [], team: [], week: [], noPlan: 0, load: [] };
+    const put = (it) => { if (it.date <= end) (it.date < t ? res.late : it.date === t ? res.today : res.week).push(it); };
 
-  /* Alerty bieżącego tygodnia, liczone z rzeczywistych danych. */
-  function weekAlerts() {
-    const t = D.today(); const ws = D.weekStart(t); const we = D.addDays(ws, 6);
-    const res = { late: [], ready: [], attention: [], gaps: [] };
-    for (const v of R().list("versions", inFilter)) {
-      if (FINAL.includes(v.status)) continue;
-      const ds = displayStatus(v);
-      if (v.date < t) {
-        res.late.push(vItem(v, ds === "opozniony" ? "Termin minął, brak potwierdzenia publikacji" : `Termin minął, status: ${statusMeta(v.status).label}`));
-        continue;
-      }
-      if (v.date > we) continue;
-      if (["zatwierdzony", "zaplanowany"].includes(v.status)) {
-        res.ready.push(vItem(v, ds === "do_opublikowania" ? "Opublikuj i potwierdź przyciskiem OPUBLIKOWANO" : "Gotowy do publikacji"));
-      } else if (v.status === "do_akceptacji") res.attention.push(vItem(v, "Czeka na akceptację"));
-      else if (v.status === "poprawki") res.attention.push(vItem(v, "Zgłoszone poprawki"));
-      else res.attention.push(vItem(v, "Szkic do uzupełnienia"));
-      const iss = issues(v);
-      if (iss.length) res.late.push(vItem(v, `Publikacja w tym tygodniu: ${iss.join(", ")}`));
-      const w = warnings(v);
-      if (w.length) res.attention.push(vItem(v, w[0]));
+    const posts = new Map();
+    for (const v of R().list("versions", (x) => inFilter(x) && !FINAL.includes(x.status) && x.date && x.date <= end)) {
+      const miss = issues(v); const done = ["zatwierdzony", "zaplanowany"].includes(v.status);
+      const need = miss.length ? `${v.date < t ? "Nieopublikowany, " : "Do uzupełnienia: "}${miss.join(", ")}`
+        : done ? (v.date <= t ? "Opublikuj i potwierdź" : "Gotowy do publikacji")
+        : approval() && v.status === "do_akceptacji" ? "Czeka na akceptację" : approval() && v.status === "poprawki" ? "Nanieś poprawki" : "Dokończ i zaplanuj publikację";
+      const key = `${v.postId}|${v.date}|${need}`; const ch = R().get("channels", v.channelId);
+      if (!posts.has(key)) posts.set(key, { kind: "post", id: v.id, date: v.date, title: R().postTitle(v), need, ok: done && !miss.length, where: [], route: `post/${v.postId}?v=${v.id}` });
+      posts.get(key).where.push(`${ch ? ch.name : ""}${v.time ? " " + v.time : ""}`);
     }
-    for (const k of R().myTasks((x) => taskActive(x) && taskDue(x) && brandMatch(x.brandId))) {
-      const due = taskDue(k);
-      if (due < t) res.late.push(tItem(k, `Zadanie po terminie (${D.fmtDay(due)})`));
-      else if (due <= we) res.attention.push(tItem(k, `Zadanie: termin ${D.fmtDay(due)}`));
+    posts.forEach((it) => put({ ...it, sub: `${it.need} · ${it.where.join(", ")}` }));
+
+    for (const n of R().list("newsletters", (x) => x.date && x.date <= end && !["wyslany", "anulowany"].includes(x.status))) {
+      const l = R().get("nlLists", n.listId); const ok = n.status === "gotowy";
+      put({ kind: "newsletter", id: n.id, date: n.date, ok, title: `${l ? l.short || l.name : "Newsletter"}: ${n.title}`, sub: ok ? "Gotowy do wysyłki" : `Do przygotowania, status: ${CT.ui.label(CT.config.nlStatuses, n.status)}`, route: `newsletter/plan?nl=${n.id}` });
     }
-    if (!channelFilter()) {
-      for (const n of R().list("newsletters", (x) => x.date && !["wyslany", "anulowany"].includes(x.status))) {
-        const l = R().get("nlLists", n.listId);
-        const it = { kind: "newsletter", id: n.id, date: n.date, status: null, title: `${l ? l.short || l.name : "Newsletter"}: ${n.title}`, route: `newsletter/plan?nl=${n.id}` };
-        if (n.date < t) res.late.push({ ...it, sub: `Newsletter po terminie wysyłki (${D.fmtDay(n.date)})` });
-        else if (n.date <= we) (n.status === "gotowy" ? res.ready : res.attention).push({ ...it, sub: `Newsletter, ${D.fmtDay(n.date)}. ${n.status === "gotowy" ? "Gotowy do wysyłki" : "Status: " + CT.ui.label(CT.config.nlStatuses, n.status)}` });
-      }
+
+    for (const k of R().myTasks(taskOpen)) {
+      const due = taskActive(k) ? taskDue(k) : ""; const p = taskProgress(k);
+      const it = { kind: "task", id: k.id, title: k.title, priority: k.priority, hard: !!k.hard };
+      const tail = [k.group, p ? `${p.done} z ${p.total} kroków` : ""].filter(Boolean);
+      const say = (x) => [x, ...tail].filter(Boolean).join(" · ");
+      const subsNow = planSubs(k.subtasks, t, t); const now = planHit(k, t, t) || subsNow.length > 0;
+      const plan = now ? `W planie na dziś${subsNow.length ? `: ${subsNow.map((s) => s.title).join(", ")}` : ""}` : "";
+      if (due && due <= t) { put({ ...it, date: due, sub: say(due < t ? `Termin ${relDay(due)}` : "Termin zakończenia dziś") }); continue; }
+      if (now) { put({ ...it, date: t, sub: say(plan + (due ? `, termin ${relDay(due)}` : "")) }); continue; }
+      const next = [k, ...planSubs(k.subtasks, D.addDays(t, 1), end)].filter((n) => planHit(n, D.addDays(t, 1), end)).map((n) => n.planFrom).sort()[0];
+      if (next && (!due || next < due)) put({ ...it, date: next, sub: say(`Zaplanowana praca${due ? `, termin ${relDay(due)}` : ""}`) });
+      else if (due) put({ ...it, date: due, sub: say("Termin zakończenia") });
+      else if (k.status === "w_realizacji") res.noPlan++;
     }
-    res.gaps = rhythmGaps(ws);
-    const byDate = (a, b) => (a.date || "").localeCompare(b.date || "");
-    ["late", "ready", "attention"].forEach((k) => res[k].sort(byDate));
+
+    for (const k of R().teamTasks(teamOpen)) {
+      const it = { kind: "team", id: k.id, title: k.title, date: k.due || "", person: R().memberName(k.assigneeId) || "" };
+      const over = unassigned(k) ? [] : overloadDays(k).filter((d) => d.day >= t);
+      const why = [];
+      if (k.status === "do_sprawdzenia") why.push("Do sprawdzenia");
+      if (unassigned(k)) why.push("Do przydzielenia");
+      if (k.due && k.due < t) why.push(`Termin ${relDay(k.due)}`);
+      if (over.length) why.push(`Przekroczony limit: ${over.map((d) => `${D.fmtDay(d.day)} ${d.load} h z ${d.cap} h`).join(", ")}`);
+      if (!unassigned(k) && !k.dept) why.push("Brak działu do rozliczenia");
+      if (!why.length) continue;
+      res.team.push({ ...it, sub: why.join(" · "), check: k.status === "do_sprawdzenia", assign: unassigned(k), rank: k.status === "do_sprawdzenia" ? 0 : (k.due && k.due < t) || over.length ? 1 : unassigned(k) ? 2 : 3 });
+    }
+    res.load = R().list("team", (m) => m.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)).map((m) => ({ id: m.id, name: m.name, h: dayLoad(m.id, t), cap: m.capH || CT.config.teamCapH }));
+
+    const PR = { "A+": 0, B: 1, C: 2, D: 3 }; const pr = (x) => (x.priority in PR ? PR[x.priority] : 2);
+    ["late", "today", "week"].forEach((k) => res[k].sort((a, b) => a.date.localeCompare(b.date) || pr(a) - pr(b)));
+    res.team.sort((a, b) => a.rank - b.rank || (a.date || "9").localeCompare(b.date || "9"));
     return res;
   }
   function rhythmGaps(ws) {
@@ -378,12 +391,12 @@ CT.rules = (() => {
         const o = overloadDays(t); if (o.length) out.push({ t, kind: "limit", s: 2, x: `Przekroczony limit godzin: ${o.map((d) => `${D.fmtDay(d.day)} ${d.load} h z ${d.cap} h`).join(", ")}` });
       }
       const b = blockedBy(t); if (b) out.push({ t, kind: "zaleznosc", s: 1, x: `Czeka na zadanie: ${b.title}` });
-      if (t.due && t.due < today) out.push({ t, kind: "termin", s: 2, x: `Termin minął ${dayDiff(today, t.due)} dn. temu` });
+      if (t.due && t.due < today) out.push({ t, kind: "termin", s: 2, x: `Termin ${relDay(t.due)}` });
     });
     return out.sort((a, b) => b.s - a.s);
   }
 
   return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamAttention,
-    FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
-    weekAlerts, rhythmGaps, needsAttention, fileChecks, engagement };
+    FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, relDay, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
+    dayAgenda, rhythmGaps, needsAttention, fileChecks, engagement };
 })();

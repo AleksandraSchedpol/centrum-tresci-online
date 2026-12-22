@@ -1,4 +1,4 @@
-/* Dziś: Przegląd (zadania + social media), Przegląd zadań (plan tygodnia, podsumowanie, cotygodniowe potwierdzenie).
+/* Dziś: Na dziś (jeden ekran startowy: CT.rules.dayAgenda), Przegląd zadań (plan tygodnia, podsumowanie, cotygodniowe potwierdzenie).
    Przegląd social media (dashboard/start) zostaje bez zmian. Tylko odczyt danych przez CT.rules; zapis przez CT.repo (saveTask, confirmTaskWeek). */
 (() => {
   const U = CT.ui; const C = CT.config; const D = CT.dates;
@@ -12,7 +12,7 @@
   const DOW = (d) => D.DOWS[(D.dow(d) + 6) % 7];
   const dl = (d) => `${DOW(d)} ${sd(d)}`;
   const stc = (s) => `<span class="tkst" style="--c:${SCOL[s]}"><i></i>${esc(sLabel(s))}</span>`;
-  const rel = (d) => { const n = RL().dayDiff(d, D.today()); return n < 0 ? `minął ${-n} dn. temu` : n === 0 ? "dziś" : `za ${n} dn.`; };
+  const rel = (d) => RL().relDay(d);
 
   /* ---------- przypomnienie o przeglądzie (po otwarciu aplikacji, nie w tle) ---------- */
   U.reviewBanner = () => {
@@ -35,44 +35,45 @@
     const l = RL().weekDeadlines(a);
     return `<h4 class="ovh2">Terminy zakończenia w tym tygodniu <small>do kiedy zadanie ma być oddane</small></h4><div class="ovpg">${l.length ? l.map((t) => `<div class="ovp dlx" data-act="tk-open" data-id="${t.id}" role="button" tabindex="0"><span class="dd">${dl(RL().taskDue(t))}</span><div><b>${esc(t.title)}</b><small>${t.hard ? "nieprzekładalne bez zgody" : esc(sLabel(t.status))}</small></div></div>`).join("") : `<p class="muted small">Brak.</p>`}</div>`;
   }
-  /* Posty i wysyłki z harmonogramu Centrum (tylko odczyt, bez kopii). */
-  function socialItems(a) {
-    const b = D.addDays(a, 6);
-    const vs = R().list("versions", (v) => RL().inFilter(v) && !RL().FINAL.includes(v.status) && v.date >= a && v.date <= b).map((v) => { const iss = RL().issues(v);
-      return { d: v.date, src: "Post", t: R().postTitle(v), s: `${R().chName(v.channelId)} · ${RL().statusMeta(RL().displayStatus(v)).label}${iss.length ? ` · brak: ${iss.join(", ")}` : ""}`, route: `post/${v.postId}?v=${v.id}` }; });
-    const ns = RL().channelFilter() ? [] : R().list("newsletters", (n) => n.date && !["wyslany", "anulowany"].includes(n.status) && n.date >= a && n.date <= b).map((n) => ({ d: n.date, src: "Newsletter", t: n.title, s: `wysyłka · ${U.label(C.nlStatuses, n.status)}`, route: `newsletter/plan?nl=${n.id}` }));
-    return [...vs, ...ns].sort((x, y) => x.d.localeCompare(y.d));
+  /* ---------- Na dziś: jeden ekran startowy ---------- */
+  const DG_KIND = { task: "Zadanie", post: "Post", newsletter: "Newsletter" };
+  const dgOpen = (x) => (x.route ? `data-route="${esc(x.route)}"` : `data-act="${x.kind === "team" ? "tm-edit" : "tk-open"}" data-id="${x.id}"`);
+  function dgRow(x, when) {
+    const btn = x.kind === "task" ? `<button class="btn small ghost" data-act="tk-status" data-id="${x.id}" data-val="wykonane" aria-label="Oznacz jako wykonane: ${esc(x.title)}">✓ Wykonane</button>`
+      : x.check ? `<button class="btn small ghost" data-act="tm-status" data-id="${x.id}" data-val="wykonane" aria-label="Sprawdzone, oznacz jako wykonane: ${esc(x.title)}">✓ Sprawdzone</button>`
+      : x.assign ? `<button class="btn small ghost" data-act="tm-edit" data-id="${x.id}" aria-label="Przydziel: ${esc(x.title)}">Przydziel</button>` : "";
+    const tag = x.kind === "team" ? x.person || "Zespół" : DG_KIND[x.kind];
+    return `<li class="dgr dg-${x.kind}"><button class="dgm" ${dgOpen(x)}><span class="dgk">${esc(tag)}</span><span class="dgt"><b>${esc(x.title)}${x.priority === "A+" ? ` <i class="dgp" title="Priorytet A+: strategiczne">A+</i>` : ""}${x.hard ? ` <i class="dgp hard" title="Nieprzekładalne bez zgody">!</i>` : ""}</b><small>${esc([when ? when(x) : "", x.sub].filter(Boolean).join(" · "))}</small></span></button>${btn}</li>`;
   }
-  const socialBlock = (a) => { const l = socialItems(a);
-    return `<h4 class="ovh2">Pracuję nad: social media <small>posty i wysyłki zaplanowane w harmonogramie Centrum</small></h4><div class="ovpg">${l.length ? l.map((p) => `<div class="ovp" data-route="${esc(p.route)}" role="button" tabindex="0"><span class="dd">${dl(p.d)}</span><span class="ovsrc${p.src === "Newsletter" ? " n" : ""}">${p.src}</span><div><b>${esc(p.t)}</b><small>${esc(p.s)}</small></div></div>`).join("") : `<p class="muted small">Brak.</p>`}</div>`; };
-
-  /* ---------- Przegląd (mix) ---------- */
+  const dgList = (l, max, when) => { const li = (a) => `<ul class="dgl">${a.map((x) => dgRow(x, when)).join("")}</ul>`;
+    return li(l.slice(0, max)) + (l.length > max ? `<details class="todomore" data-dg="more"${ov().dgMore ? " open" : ""}><summary>Pokaż pozostałe (${l.length - max})</summary>${li(l.slice(max))}</details>` : ""); };
   CT.views["dashboard/przeglad"] = () => {
-    const t = D.today(); const a = D.weekStart(t); const b = D.addDays(a, 6);
-    const tasks = R().myTasks((x) => !x.archived);
-    const alerts = tasks.filter((x) => RL().taskAlerts(x).some((y) => y.s === 2)).length;
-    const rv = RL().reviewable(); const rvDone = rv.filter(RL().reviewed).length;
-    const wa = RL().weekAlerts(); const late = wa.late.length;
-    const soc = socialItems(a);
-    const missing = R().list("versions", (v) => RL().inFilter(v) && !RL().FINAL.includes(v.status) && v.date >= a && v.date <= b && RL().issues(v).length).length;
-    const attn = [...wa.late, ...wa.ready.filter((x) => x.date === t), ...wa.attention].slice(0, 8);
+    const t = D.today(); const A = RL().dayAgenda(); const cf = RL().channelFilter();
     const hour = Number(D.nowTime().slice(0, 2)); const greet = hour >= 5 && hour < 18 ? "Dzień dobry" : "Dobry wieczór";
-    const parts = []; if (alerts) parts.push(`${alerts} ${U.plural(alerts, "zadanie", "zadania", "zadań")} z alertem`); if (late) parts.push(`${late} po terminie`);
-    const summary = parts.length ? `Dziś: ${parts.join(", ")}.` : "Wszystko na czas. Nic nie wymaga reakcji.";
-    const cf = RL().channelFilter(); const filterLabel = cf ? R().chName(cf) : "Wszystkie kanały";
-    const kp = (l, v, e, cls = "", btn = "") => `<div class="ovkp ${cls}"><small>${l}</small><b>${v}</b><em>${e}</em>${btn}</div>`;
-    const quick = [["post", "Dodaj post"], ["task", "Zadanie"], ["topic", "Temat"], ["video", "Wideo"], ["campaign", "Kampania"]].map(([k, l], i) => `<button class="btn ${i ? "ghost small" : "primary"}" data-act="quick-${k}">${i ? "+ " : ""}${l}</button>`).join("");
-    return `<section class="dash-hero"><p class="dash-meta">Tydzień ${D.fmtDay(a)} – ${D.fmtFull(b)} <span class="sep"></span> Filtr: <b>${esc(filterLabel)}</b></p><h1 class="dash-title">${greet}</h1><p class="dash-sum">${esc(summary)}</p><div class="quick">${quick}</div></section>
-      ${U.reviewBanner()}
-      <section class="card ovpnl"><h2>Do realizacji w tym tygodniu <small>${fd(a)} – ${fd(b)}</small></h2><h4 class="ovh2">Pracuję nad: zadania <small>zaplanowana praca, to nie są terminy oddania</small></h4>${workCards(a, 4)}${socialBlock(a)}</section>
-      <div class="ovkpis">${kp("Zadania w realizacji", tasks.filter((x) => x.status === "w_realizacji").length, `w kolejce ${tasks.filter((x) => x.status === "w_kolejce").length} · pomysły ${tasks.filter((x) => x.status === "pomysly").length}`)}
-        ${kp("Zadania z alertem", alerts, "koniec po terminie lub termin ≤ 7 dni", alerts ? "bad" : "")}
-        ${kp("Przegląd tygodnia: zadania", `${rvDone}/${rv.length}`, "sprawdzone", "", `<button class="btn small" data-act="go" data-route="dashboard/zadania?rv=1">Przejdź</button>`)}
-        ${kp("Social media w tym tygodniu", soc.length, `posty i wysyłki · luk w rytmie: ${wa.gaps.length}`, wa.gaps.length ? "warn" : "", `<button class="btn small ghost" data-act="go" data-route="dashboard/start">Szczegóły</button>`)}
-        ${kp("Braki w treściach", missing, "posty tygodnia bez tekstu lub grafiki", missing ? "warn" : "")}</div>
-      <section class="card ovpnl"><h2>Wymaga uwagi <small>zadania i social media razem, najpilniejsze na górze</small></h2>${attn.length ? `<ul class="alist">${attn.map((x) => `<li><button data-route="${esc(x.route)}"><i class="dot task"></i><span><b>${esc(x.title)}</b><small>${esc(x.sub || "")}</small></span></button></li>`).join("")}</ul>` : `<p class="muted small">Nic nie wymaga uwagi.</p>`}</section>`;
+    const teamOn = A.load.length > 0 || A.team.length > 0;
+    const jump = (id, n, l, cls = "") => `<button class="dgj ${n ? cls : "zero"}" data-act="dg-jump" data-to="${id}"><b>${n}</b> ${l}</button>`;
+    const sec = (id, title, n, body, note = "") => `<section class="card dgs" id="dg-${id}"><div class="cardhead"><h2>${title} <span class="cnt${id === "late" && n ? " hot" : ""}">${n}</span></h2>${note}</div>${body}</section>`;
+    const empty = (x) => `<p class="todoempty">${x}</p>`;
+    /* kolejne 7 dni w podziale na dni */
+    const days = [...new Set(A.week.map((x) => x.date))];
+    const week = days.map((d) => `<h3 class="dgd">${d === D.addDays(t, 1) ? "Jutro, " : ""}${esc(D.DOW_FULL[D.dow(d)])} ${esc(D.fmtDay(d))}</h3>${dgList(A.week.filter((x) => x.date === d), 99)}`).join("");
+    const gaps = RL().rhythmGaps(D.weekStart(t)).length;
+    const foot = [A.noPlan ? `<a href="#/dashboard/zadania">Zadania w realizacji bez planu i terminu: ${A.noPlan}</a>` : "", gaps ? `<a href="#/dashboard/start">Luki w rytmie kanałów w tym tygodniu: ${gaps}</a>` : ""].filter(Boolean).join("");
+    const h = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
+    const load = A.load.length ? `<p class="dgload"><span>Plan na dziś:</span>${A.load.map((m) => `<span class="${m.h > m.cap ? "over" : ""}"><b>${esc(m.name)}</b> ${h(m.h)} z ${h(m.cap)} h</span>`).join("")}</p>` : "";
+    return `<section class="dash-hero dghero"><div><p class="dash-meta">${esc(D.DOW_FULL[D.dow(t)])}, ${D.fmtFull(t)}</p><h1 class="dash-title">${greet}</h1></div>
+        <div class="dgjs" role="group" aria-label="Podsumowanie dnia">${A.late.length ? jump("late", A.late.length, "po terminie", "bad") : ""}${jump("today", A.today.length, "na dziś")}${teamOn ? jump("team", A.team.length, "zespół") : ""}${jump("week", A.week.length, "kolejne 7 dni")}</div></section>
+      ${cf ? `<div class="notice dgf"><span>Posty tylko z kanału <b>${esc(R().chName(cf))}</b>. Zadania i zespół widzisz w całości.</span><button class="btn small ghost" data-act="set-channel" data-id="all">Pokaż wszystkie kanały</button></div>` : ""}
+      <div class="dgg${teamOn ? "" : " one"}"><div class="dgc">
+        ${A.late.length ? sec("late", "Po terminie", A.late.length, dgList(A.late, 6, (x) => (x.kind === "task" ? "" : D.fmtDay(x.date)))) : ""}
+        ${sec("today", "Na dziś", A.today.length, A.today.length ? dgList(A.today, 99) : empty(A.late.length ? "Na dziś nic nowego. Zacznij od spraw po terminie." : "Nic nie jest zaplanowane na dziś. Pracę na konkretny dzień ustawisz na karcie zadania, w „Plan realizacji”."))}
+        <div class="dgw">${U.reviewBanner()}${sec("week", "Kolejne 7 dni", A.week.length, week || empty("Brak terminów i publikacji w najbliższych 7 dniach."))}${foot ? `<p class="dgfoot">${foot}</p>` : ""}</div></div>
+        ${teamOn ? sec("team", "Zespół", A.team.length, load + (A.team.length ? dgList(A.team, 6) : empty("Nic nie czeka na Twoją decyzję.")), `<a class="small" href="#/team/tablica">Tablica tygodnia →</a>`) : ""}
+      </div>`;
   };
-
+  CT.actions["dg-jump"] = (el) => { const s = document.getElementById("dg-" + el.dataset.to); if (s) s.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+  /* rozwinięcie listy przetrwa przerysowanie po odhaczeniu zadania */
+  document.addEventListener("toggle", (e) => { if (e.target.dataset && e.target.dataset.dg === "more") ov().dgMore = e.target.open; }, true);
   /* ---------- Przegląd zadań ---------- */
   function planWeekBlock(a, full) { return `${workCards(a, 0)}${deadlinesBlock(a)}`; }
   function review() {

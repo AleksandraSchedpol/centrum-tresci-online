@@ -91,7 +91,7 @@
   CT.actions["tm-toggle"] = (el) => { const s = st(); s.open[el.dataset.id] = !s.open[el.dataset.id]; CT.render(); };
   CT.actions["tm-filter"] = (el) => { st()[el.dataset.key] = el.dataset.val; CT.render(); };
   CT.actions["tm-week"] = (el) => { const s = st(); const off = Number(el.dataset.off); s.week = off ? D.addDays(wk(), off) : D.weekStart(D.today()); s.fday = ""; CT.render(); };
-  CT.actions["tm-status"] = (el) => { R().saveTask(el.dataset.id, { status: el.dataset.val }); };
+  CT.actions["tm-status"] = (el) => U.setTaskStatus(el.dataset.id, el.dataset.val);
   CT.actions["tm-sub"] = (el) => {
     const t = R().get("tasks", el.dataset.id); if (!t) return;
     const sub = (t.subtasks || []).find((x) => x.id === el.dataset.sid); if (sub) R().updateSubtask(t.id, sub.id, { done: el.checked });

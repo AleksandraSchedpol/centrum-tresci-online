@@ -6,7 +6,7 @@
   const RL = () => CT.rules;
 
   const MEM = CT.config.routerMode === "memory";
-  let memPath = "dashboard/start";
+  let memPath = "dashboard/przeglad";
   CT.go = (route) => {
     if (MEM) { memPath = route; CT.render(); return; }
     const h = "#/" + route; if (location.hash === h) CT.render(); else location.hash = h;
@@ -64,18 +64,24 @@
       <div class="crumb">${esc(g.label || "")}${tabLabel ? ` › <b>${esc(tabLabel)}</b>` : ""}</div>${CT.config.preview ? `<span class="tag" title="Dane testowe, zapisywane tylko w Twojej przeglądarce">Podgląd</span>` : ""}
       <span class="grow"></span>
       <span id="gs-slot"></span>
-      <a class="btn primary small newpost" href="#/post/new">+ Nowy post</a>
+      <div class="acct addmenu"><button class="btn primary small" data-act="menu-toggle" aria-haspopup="menu" aria-expanded="false" aria-label="Dodaj">+<span class="addl"> Dodaj</span></button>
+        <div class="acctmenu" role="menu" hidden>
+          <button role="menuitem" data-act="quick-task">Zadanie<small>do Moich zadań</small></button>
+          <button role="menuitem" data-act="tm-new">Zadanie dla zespołu<small>przydzielisz teraz albo później</small></button>
+          <button role="menuitem" data-act="quick-post">Post<small>karta posta z wersjami na kanały</small></button>
+          <button role="menuitem" data-act="quick-topic">Temat<small>do Banku tematów</small></button></div></div>
       <span class="filterpill" title="Filtr z paska bocznego">${cf ? esc(R().chName(cf)) : "Wszystkie kanały"}</span>
       <a class="bell" href="#/workspace/powiadomienia" aria-label="Powiadomienia: ${notif} nieprzeczytanych" title="Powiadomienia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>${notif ? `<span class="cnt hot">${notif}</span>` : ""}</a>
-      <div class="acct"><button class="avatar" data-act="acct-toggle" aria-haspopup="menu" aria-expanded="false" aria-label="Konto" title="Konto">${esc(who.trim().charAt(0).toUpperCase())}</button>
+      <div class="acct"><button class="avatar" data-act="menu-toggle" aria-haspopup="menu" aria-expanded="false" aria-label="Konto" title="Konto">${esc(who.trim().charAt(0).toUpperCase())}</button>
         <div class="acctmenu" role="menu" hidden><div class="who">${esc(who)}</div>
           <button role="menuitem" data-act="go" data-route="workspace/powiadomienia">Powiadomienia</button>
           <button role="menuitem" data-act="go" data-route="ustawienia/dane">Dane i kopia</button>${remote ? `<button role="menuitem" data-act="remote-signout" title="Zapisze zmiany i zakończy sesję">Wyloguj</button>` : ""}</div></div>`;
-    const acct = document.querySelector("#topbar .acct");
+    const acct = document.querySelector("#topbar .acct:not(.addmenu)");
     if (keepBadge && acct) acct.parentNode.insertBefore(keepBadge, acct);
   }
   function renderBnav(cur) {
-    const ids = ["dashboard", "studio", "newsletter", "performance"]; const short = { dashboard: "Dziś", studio: "Studio", newsletter: "Newslettery", performance: "Analityka" };
+    /* Telefon: cztery moduły używane codziennie, reszta (Newslettery, Analityka, Zasoby) pod „Więcej”. */
+    const ids = ["dashboard", "zadania", "team", "studio"]; const short = { dashboard: "Dziś", zadania: "Zadania", team: "Team", studio: "Studio" };
     const ic = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${p}</svg>`;
     document.getElementById("bnav").innerHTML = ids.map((id) => { const g = groupById(id); const b = groupBadge(id);
       return `<button data-act="go" data-route="${id}/${g.tabs[0][0]}" class="${cur.group === id ? "on" : ""}" aria-label="${esc(g.label)}"${cur.group === id ? ' aria-current="page"' : ""}>${ic(NAV_ICONS[id])}${short[id]}${b ? `<span class="rbadge${b.soft ? " soft" : ""}">${b.n}</span>` : ""}</button>`; }).join("")
@@ -150,7 +156,7 @@
       return `<button class="ritem grpitem${on ? " on" : ""}" data-act="go" data-route="${g.id}/${g.tabs[0][0]}" title="${esc(g.label)}"${on ? ' aria-current="page"' : ""}>${svg(NAV_ICONS[id])}<span class="rlabel">${esc(g.label)}</span>${tail}</button>`;
     };
     const el = document.getElementById("rail");
-    el.innerHTML = `<div class="rtop"><a class="rbrand" href="#/dashboard/start" aria-label="Centrum Digital Marketing: Dziś"><span class="rlogo">C</span><span class="rbtext"><b>Centrum Digital Marketing</b><small>Schedpol · digital marketing</small></span></a><button class="rcollapse" data-act="rail-collapse" aria-label="${s.railCollapsed ? "Rozwiń panel" : "Zwiń panel"}">${s.railCollapsed ? "›" : "‹"}</button><button class="rclose" data-act="rail-close" aria-label="Zamknij panel">×</button></div>
+    el.innerHTML = `<div class="rtop"><a class="rbrand" href="#/dashboard/przeglad" aria-label="Centrum Digital Marketing: Dziś"><span class="rlogo">C</span><span class="rbtext"><b>Centrum Digital Marketing</b><small>Schedpol · digital marketing</small></span></a><button class="rcollapse" data-act="rail-collapse" aria-label="${s.railCollapsed ? "Rozwiń panel" : "Zwiń panel"}">${s.railCollapsed ? "›" : "‹"}</button><button class="rclose" data-act="rail-close" aria-label="Zamknij panel">×</button></div>
       <nav aria-label="Moduły">${NAV_LAYOUT.main.map(gitem).join("")}
       <div class="rhead">Zasoby</div>${NAV_LAYOUT.res.map(gitem).join("")}</nav>
       <div class="rsep"></div><div class="rhead">Kanały (filtr)</div>
@@ -218,13 +224,23 @@
   CT.actions["rail-open"] = () => { U.state.railOpen = true; CT.render(); };
   CT.actions["rail-close"] = () => { U.state.railOpen = false; CT.render(); };
   CT.actions["go"] = (el) => { U.state.railOpen = false; CT.go(el.dataset.route); };
-  /* menu konta (awatar w pasku górnym): otwierane bez przerysowania, zamykane kliknięciem poza nim */
-  CT.actions["acct-toggle"] = (el) => { const m = el.parentElement.querySelector(".acctmenu"); if (!m) return; m.hidden = !m.hidden; el.setAttribute("aria-expanded", String(!m.hidden)); };
-  document.addEventListener("click", (e) => {
-    if (e.target.closest('[data-act="acct-toggle"]')) return;
-    const m = document.querySelector(".acctmenu"); if (m && !m.hidden) { m.hidden = true; const b = document.querySelector('[data-act="acct-toggle"]'); if (b) b.setAttribute("aria-expanded", "false"); }
+  /* menu w pasku górnym („+ Dodaj” i konto): otwierane bez przerysowania, zamykane kliknięciem poza nim, wyborem albo Esc */
+  const menuBtn = (m) => m.parentElement.querySelector('[data-act="menu-toggle"]');
+  const openMenu = () => document.querySelector("#topbar .acctmenu:not([hidden])");
+  const closeMenu = (m) => { m.hidden = true; menuBtn(m).setAttribute("aria-expanded", "false"); };
+  CT.actions["menu-toggle"] = (el) => {
+    const m = el.parentElement.querySelector(".acctmenu"); const cur = openMenu(); if (cur) closeMenu(cur); if (!m || cur === m) return;
+    m.hidden = false; el.setAttribute("aria-expanded", "true"); const first = m.querySelector("button"); if (first) first.focus({ preventScroll: true });
+  };
+  document.addEventListener("click", (e) => { if (e.target.closest('[data-act="menu-toggle"]')) return; const m = openMenu(); if (m) closeMenu(m); });
+  document.addEventListener("keydown", (e) => {
+    const m = openMenu(); if (!m) return;
+    if (e.key === "Escape") { closeMenu(m); menuBtn(m).focus(); return; }
+    if (e.key === "Tab") { closeMenu(m); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault(); const l = [...m.querySelectorAll("button")]; const i = l.indexOf(document.activeElement);
+    l[(i + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length].focus();
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { const m = document.querySelector(".acctmenu"); if (m && !m.hidden) m.hidden = true; } });
 
   /* --- zdarzenia globalne --- */
   document.addEventListener("click", (e) => {
@@ -314,7 +330,7 @@
   catch (e) { fail(e); return; }
   R().subscribe(() => CT.render());
   R().onStale(() => setTimeout(CT.render, 0));
-  if (!MEM && !location.hash) location.hash = "#/dashboard/start";
+  if (!MEM && !location.hash) location.hash = "#/dashboard/przeglad";
   CT.render();
   CT.files.available().then((ok) => { if (!ok) U.toast("Ta przeglądarka blokuje przechowywanie plików. Biblioteka materiałów może nie działać po otwarciu z dysku: uruchom aplikację przez lokalny serwer (instrukcja w README)."); });
   };

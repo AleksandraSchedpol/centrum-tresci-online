@@ -20,7 +20,7 @@
   /* ---------- lista ---------- */
   function dateBlock(t) {
     const today = D.today(); const due = t.due, eta = t.eta;
-    const rel = (d) => { const n = RL().dayDiff(d, today); return n < 0 ? `minął ${-n} dn. temu` : n === 0 ? "dziś" : `za ${n} dn.`; };
+    const rel = (d) => RL().relDay(d);
     const cls = (d) => { const n = RL().dayDiff(d, today); return n < 0 ? "over" : n <= 7 ? "soon" : ""; };
     const active = RL().taskActive(t);
     const c1 = due ? `<div class="tkd"><small>Termin zakończenia</small><b>${fd(due)}</b><em class="${eta || !active ? "" : cls(due)}">${eta ? "pierwotny" : rel(due)}</em></div>`
@@ -47,13 +47,14 @@
     const open = st().open[t.id];
     const f = (l, v) => (v ? `<span class="tkf"><small>${l}</small>${esc(v)}</span>` : "");
     const pct = p ? Math.round((p.done / p.total) * 100) : 0;
-    return `<div class="tk" style="--pc:${PCOL[t.priority] || "#C9D4D8"}"><div class="tkm" data-act="tk-toggle" data-id="${t.id}" role="button" tabindex="0" aria-expanded="${!!open}">
+    const quick = !t.auto && !t.archived; /* zadania z postów mają status wyliczany, więc bez przycisków */
+    return `<div class="tk" style="--pc:${PCOL[t.priority] || "#C9D4D8"}"><div class="tkline"><div class="tkm" data-act="tk-toggle" data-id="${t.id}" role="button" tabindex="0" aria-expanded="${!!open}">
       <div class="tkring${p ? "" : " none"}" style="--p:${pct}"><b>${p ? `${p.done}/${p.total}` : ""}</b></div>
       <div class="tkmain"><div class="tkt">${esc(t.title)}${t.group ? `<span class="tkg">${esc(t.group)}</span>` : ""}${by === "grupa" ? `<span class="tkst" style="--c:${SCOL[t.archived ? "archiwum" : t.status]}"><i></i>${t.archived ? "Archiwum" : esc(U.label(C.taskStatuses, t.status))}</span>` : ""}</div>
         <div class="tkmeta">${t.priority ? `<span class="tkpr"><b style="background:${PCOL[t.priority]}">${esc(t.priority)}</b>${esc(C.taskPriorityNames[t.priority] || "")}</span>` : ""}${f("Marka", t.taskBrand)}${f("Kierunek", t.direction)}${f("Typ", t.type)}${f("Kanał", t.salesChannel)}${t.hard ? `<span class="tkhard" title="Termin nie może zostać przesunięty bez zgody zlecającego"><b>!</b>Nieprzekładalne bez zgody</span>` : ""}</div>
         ${al.length ? `<div class="tkal">${al.map((a) => `<span class="al s${a.s}">${a.s === 2 ? "⚠" : "●"} ${esc(a.x)}</span>`).join("")}</div>` : ""}</div>
-      ${dateBlock(t)}</div>
-      ${open ? `<div class="tksd">${(t.subtasks || []).length ? subRows(t, t.subtasks, 0) : `<p class="muted small">Brak podzadań.</p>`}<div class="tkacts"><button class="btn small ghost" data-act="tk-open" data-id="${t.id}">${t.auto ? "Otwórz post" : "Otwórz kartę zadania"}</button></div></div>` : ""}</div>`;
+      ${dateBlock(t)}</div>${quick && t.status !== "wykonane" ? `<button class="btn small ghost tkdone" data-act="tk-status" data-id="${t.id}" data-val="wykonane" aria-label="Oznacz jako wykonane: ${esc(t.title)}">✓ Wykonane</button>` : ""}</div>
+      ${open ? `<div class="tksd">${quick ? `<div class="tkstbar" role="group" aria-label="Status zadania">${C.taskStatuses.map(([k, l]) => `<button class="stb${t.status === k ? " on" : ""}" style="--c:${SCOL[k]}" data-act="tk-status" data-id="${t.id}" data-val="${k}" aria-pressed="${t.status === k}"><i></i>${l}</button>`).join("")}</div>` : ""}${(t.subtasks || []).length ? subRows(t, t.subtasks, 0) : `<p class="muted small">Brak podzadań.</p>`}<div class="tkacts"><button class="btn small ghost" data-act="tk-open" data-id="${t.id}">${t.auto ? "Otwórz post" : "Otwórz kartę zadania"}</button></div></div>` : ""}</div>`;
   }
   function focusStrip(all) {
     const items = all.filter((t) => t.status === "w_realizacji" && !t.archived && (t.hard || RL().taskAlerts(t).length))
@@ -100,6 +101,13 @@
       + (U.reviewBanner ? U.reviewBanner() : "") + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę z pliku CSV.", `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button> <button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)) + lpBar();
   };
   CT.actions["tk-toggle"] = (el) => { const s = st(); s.open[el.dataset.id] = !s.open[el.dataset.id]; CT.render(); };
+  CT.actions["tk-status"] = (el) => {
+    const s = st(); const id = el.dataset.id;
+    /* „Wykonane” odhacza wszystkie podzadania, więc niezapisane odhaczenia z listy przestają być potrzebne; „Cofnij” je przywraca. */
+    const lp = el.dataset.val === "wykonane" && s.lp && s.lp[id];
+    U.setTaskStatus(id, el.dataset.val, lp ? () => { s.lp = s.lp || {}; s.lp[id] = lp; CT.render(); } : null);
+    if (lp) { delete s.lp[id]; CT.render(); }
+  };
   CT.actions["tk-col"] = (el) => { const s = st(); s.col[el.dataset.key] = !s.col[el.dataset.key]; CT.render(); };
   CT.actions["tk-filter"] = (el) => { U.state.filters[V] = U.state.filters[V] || {}; U.state.filters[V][el.dataset.key] = el.dataset.val; CT.render(); };
   CT.actions["tk-sub"] = (el) => {

@@ -27,10 +27,29 @@ CT.views = {};
 
   /* --- powiadomienie chwilowe --- */
   let toastT;
-  U.toast = (msg) => {
+  /* action (opcjonalnie): { label, fn } – przycisk w powiadomieniu, np. „Cofnij”; takie powiadomienie widać dłużej. */
+  U.toast = (msg, action) => {
     let t = document.querySelector(".toast");
     if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
-    t.textContent = msg; clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 4200);
+    t.textContent = msg; clearTimeout(toastT); toastT = setTimeout(() => t.remove(), action ? 8000 : 4200);
+    if (action) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "toastbtn"; b.textContent = action.label;
+      b.addEventListener("click", () => { clearTimeout(toastT); t.remove(); action.fn(); }); t.appendChild(b);
+    }
+  };
+  /* Zmiana statusu zadania prosto z listy, z „Cofnij”. „Wykonane” we własnym zadaniu odhacza też podzadania (tak samo jak na karcie).
+     Cofnięcie zapisuje się jako kolejna zmiana w historii i nie działa, jeśli zadanie zmieniono w międzyczasie. */
+  U.setTaskStatus = (id, val, onUndo) => {
+    const t = R().get("tasks", id); if (!t || t.status === val) return;
+    const names = t.team ? CT.config.teamStatuses : CT.config.taskStatuses;
+    const before = { status: t.status, subtasks: JSON.parse(JSON.stringify(t.subtasks || [])) };
+    const vals = { status: val };
+    if (val === "wykonane" && !t.team) { vals.subtasks = JSON.parse(JSON.stringify(before.subtasks)); CT.rules.subLeaves(vals.subtasks).forEach((l) => { l.done = true; }); }
+    const mark = R().saveTask(id, vals).updatedAt;
+    U.toast(`„${t.title.length > 48 ? t.title.slice(0, 47) + "…" : t.title}”: ${U.label(names, val)}.`, { label: "Cofnij", fn: () => {
+      const n = R().get("tasks", id); if (!n || n.updatedAt !== mark) { U.toast("Zadanie zmieniono w międzyczasie. Popraw status na liście albo na karcie."); return; }
+      R().saveTask(id, vals.subtasks ? before : { status: before.status }); if (onUndo) onUndo(); U.toast("Cofnięto zmianę statusu.");
+    } });
   };
 
   /* --- okno dialogowe --- */
