@@ -4,6 +4,7 @@ CT.mockData = {
   defaultSettings() {
     return {
       role: "smm",
+      calLayout: "dni", calColor: "filar", /* Harmonogram: układ tygodnia (dni, kanaly) i kolor kart (filar, kanal) */
       railCollapsed: false, sceneOff: false, hideHowto: false, hideAnHelp: false,
       remindDays: 10,
       approvalEnabled: false,
@@ -16,6 +17,7 @@ CT.mockData = {
     };
   },
 
+  pillarColors: { pl_1: "#C2607C", pl_2: "#8C6AA8", pl_3: "#4C8FB0", pl_4: "#7C9457", pl_5: "#CF9B33" },
   /* Listy newsletterowe i tematy z ustalonego planu wydań (nie są danymi demonstracyjnymi). */
   newsletterSeed() {
     const now = CT.dates.nowISO();
@@ -110,9 +112,8 @@ CT.mockData = {
     ];
 
     const pillars = [
-      ["Produkt i technologia", "#7A2040"], ["Inspiracje i aranżacje", "#A8466E"], ["Poradniki", "#2E7D74"],
-      ["Firma i produkcja", "#36506E"], ["Sezon i promocje", "#C4861C"],
-    ].map(([name, color], i) => base({ id: "pl_" + (i + 1), name, color, brandId: "", description: "Propozycja robocza: do weryfikacji.", goal: "", examples: "", share: null }));
+      "Produkt i technologia", "Inspiracje i aranżacje", "Poradniki", "Firma i produkcja", "Sezon i promocje",
+    ].map((name, i) => base({ id: "pl_" + (i + 1), name, color: this.pillarColors["pl_" + (i + 1)], brandId: "", description: "Propozycja robocza: do weryfikacji.", goal: "", examples: "", share: null }));
 
     const src = "Do weryfikacji w dokumentacji platformy";
     const formats = [

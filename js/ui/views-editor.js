@@ -84,7 +84,7 @@
      Wybory (kanał, format, filar, kampania) przerysowują widok. Wersje kanałowe powstają dopiero po „Zapisz szkic” albo „Zaplanuj”. */
   let NP = null;
   const npDefaults = () => ({ title: "", brandId: "", pillarId: "", goal: "", topicId: "", concept: "", occasion: "", channelIds: [], active: "", byCh: {},
-    assetIds: [], date: D.today(), time: "", ads: false, campaignId: "" });
+    assetIds: [], gfxReady: false, date: D.today(), time: "", ads: false, campaignId: "" });
   const npChannels = () => R().list("channels", (c) => c.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
   const npFormats = (ch) => (CT.config.formatsByPlatform || {})[ch && ch.platform] || CT.config.postFormats;
   const npLimit = (ch) => (CT.config.charLimits || {})[ch && ch.platform] || 0;
@@ -123,12 +123,12 @@
   }
   /* Lista gotowości: kind = wymagane / zalecane / opcjonalne / do zaplanowania. mark: ok, no, pend. */
   function npChecks() {
-    const hasContent = (id) => { const b = NP.byCh[id] || {}; return !!(b.text && b.text.trim()) || NP.assetIds.length > 0; };
+    const hasContent = (id) => { const b = NP.byCh[id] || {}; return !!(b.text && b.text.trim()) || NP.assetIds.length > 0 || NP.gfxReady; };
     const all = NP.channelIds.length > 0 && NP.channelIds.every(hasContent);
     const L = (text, kind, st) => ({ text, kind, st });
     return [L("Tytuł roboczy", "przed publikacją", NP.title.trim() ? "ok" : "no"), L("Filar treści", "przed publikacją", NP.pillarId ? "ok" : "no"),
       L("Co najmniej jeden kanał", "wymagane", NP.channelIds.length ? "ok" : "no"), L("Tekst lub grafika w każdej wersji kanałowej", "przed publikacją", all ? "ok" : "no"),
-      L("Grafika", "zalecane", NP.assetIds.length ? "ok" : "pend"), L("Termin publikacji", "do zaplanowania", NP.date ? "ok" : "pend"),
+      L("Grafika", "zalecane", NP.assetIds.length || NP.gfxReady ? "ok" : "pend"), L("Termin publikacji", "do zaplanowania", NP.date ? "ok" : "pend"),
       L("Kampania ADS", "opcjonalne", NP.ads && NP.campaignId ? "ok" : "pend")];
   }
   const npChecksHtml = () => `<ul class="npchecks">${npChecks().map((k) => `<li><span class="npmark ${k.st}">${k.st === "ok" ? "✓" : k.st === "no" ? "!" : "–"}</span><span class="grow">${esc(k.text)}</span><small class="muted">${esc(k.kind)}</small></li>`).join("")}</ul>`;
@@ -178,6 +178,7 @@
       <div class="field"><label for="np-link">Link w poście <span class="npopt">opcjonalne</span></label><input id="np-link" type="url" placeholder="https://" value="${esc(b.link || "")}"></div></div>`);
     const s4 = sec(4, "Grafiki i pliki", "", `<div class="npdrop" id="np-drop">${assets.length ? assets.map((a) => `<div class="npasset"><span class="npth">${U.thumb(a)}</span><span class="grow"><b>${esc(a.name)}</b><small class="muted">${esc([a.ratio, a.orientation].filter(Boolean).join(", "))}</small></span><button type="button" class="btn small ghost" data-act="np-unlink" data-id="${a.id}">Usuń z posta</button></div>`).join("") : `<p class="muted">Przeciągnij tu plik albo użyj przycisków poniżej. Pliki trafiają też do Biblioteki materiałów.</p>`}</div>
       <div class="btnrow"><label class="btn small primary">Wgraj z dysku<input type="file" multiple hidden accept="image/*,video/*,application/pdf" data-act-change="np-upload"></label><button type="button" class="btn small" data-act="np-pick">Wybierz z biblioteki</button></div>
+      ${assets.length ? "" : U.gfxCheck(NP.gfxReady, `data-act-change="np-gfx"`)}
       <p class="muted small">Te same pliki trafią do wszystkich wersji kanałowych. Zmianę dla jednej wersji zrobisz później w karcie posta.</p>`);
     const s5 = sec(5, "Termin", "", `<div class="nptwo"><div class="field"><label for="np-date">Data publikacji <span class="npopt">domyślnie dziś</span></label><input id="np-date" type="date" value="${esc(NP.date)}"></div>
       <div class="field"><label for="np-time">Godzina <span class="npopt">opcjonalne, domyślnie z rytmu kanału</span></label><input id="np-time" type="time" value="${esc(NP.time)}"></div></div>${gapBox}`);
@@ -213,6 +214,8 @@
   CT.actions["np-ads"] = () => { NP.ads = !NP.ads; if (!NP.ads) NP.campaignId = ""; npRerender(); };
   CT.actions["np-camp"] = (el) => { NP.campaignId = NP.campaignId === el.dataset.id ? "" : el.dataset.id; npRerender(); };
   CT.actions["np-unlink"] = (el) => { NP.assetIds = NP.assetIds.filter((x) => x !== el.dataset.id); npRerender(); };
+  const refocus = (act) => { const c = document.querySelector(`[data-act-change="${act}"]`); if (c) c.focus({ preventScroll: true }); };
+  CT.actions["np-gfx"] = (el) => { NP.gfxReady = el.checked; npRerender(); refocus("np-gfx"); };
   CT.actions["np-pick"] = () => {
     const all = R().list("assets").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     U.dialog(`<h2>Wybierz z biblioteki</h2>${all.length ? `<div class="pickgrid">${all.map((a) => `<label class="pick"><input type="checkbox" value="${a.id}" ${NP.assetIds.includes(a.id) ? "checked" : ""}><span class="pickth">${U.thumb(a)}</span><small>${esc(a.name)}</small></label>`).join("")}</div>` : U.empty("Biblioteka jest pusta. Wgraj plik przyciskiem „Wgraj z dysku”.")}
@@ -232,7 +235,7 @@
     if (!NP.title.trim()) m.push("tytuł roboczy");
     if (!NP.pillarId) m.push("filar treści");
     NP.channelIds.forEach((id) => { const b = NP.byCh[id]; if (!(b.text || "").trim()) m.push(`tekst (${U.nameOf("channels", id)})`); });
-    if (!NP.assetIds.length) m.push("grafika");
+    if (!NP.assetIds.length && !NP.gfxReady) m.push("grafika");
     return m;
   }
   function npCreate(plan, confirmed) {
@@ -251,7 +254,7 @@
     const base = { title: NP.title.trim() || `Bez tytułu, ${D.fmtDay(date)}`, brandId: NP.brandId || (first && first.brandId) || "", pillarId: NP.pillarId, goal: NP.goal, concept: NP.concept.trim(), topicId: NP.topicId,
       campaignId: NP.ads ? NP.campaignId : "", notes: NP.occasion.trim() ? `Okazja lub kampania: ${NP.occasion.trim()}` : "" };
     const vlist = NP.channelIds.map((channelId) => { const b = NP.byCh[channelId];
-      return { channelId, format: b.format, text: b.text || "", hashtags: (b.hashtags || "").trim(), link: (b.link || "").trim(), assetIds: NP.assetIds, date, time: NP.time || undefined }; });
+      return { channelId, format: b.format, text: b.text || "", hashtags: (b.hashtags || "").trim(), link: (b.link || "").trim(), assetIds: NP.assetIds, gfxReady: NP.gfxReady, date, time: NP.time || undefined }; });
     const { post, versions } = R().createPost(base, vlist);
     if (plan) versions.forEach((v) => R().schedule(v.id));
     DR.del(NEW_KEY); U.state.newPostPrefill = null; U.state.newPostDate = null; NP = null;
@@ -302,7 +305,7 @@
   const inConflict = (v) => { const d = vDraft(v); return !!d && !!d.conflict; };
   const CONFLICT_MSG = "Najpierw rozstrzygnij szkic: zachowaj go albo odrzuć (komunikat w karcie wersji).";
   const HIST_LABELS = { utworzenie_posta: "Utworzenie posta", import_meta: "Import z Meta", import_wynikow: "Import wyników z Meta", utworzenie_wersji: "Utworzenie wersji", edycja_posta: "Edycja posta", edycja_tresci: "Edycja treści",
-    zmiana_materialow: "Zmiana materiałów", szablon_grafiki: "Szablon grafiki", zmiana_daty: "Zmiana daty", zmiana_godziny: "Zmiana godziny", zmiana_kanalu: "Zmiana kanału",
+    zmiana_materialow: "Zmiana materiałów", szablon_grafiki: "Szablon grafiki", grafika_gotowa: "Grafika gotowa", zmiana_daty: "Zmiana daty", zmiana_godziny: "Zmiana godziny", zmiana_kanalu: "Zmiana kanału",
     wyslano_do_akceptacji: "Wysłano do akceptacji", zatwierdzono: "Zatwierdzono", poprawki: "Zgłoszono poprawki", komentarz: "Komentarz",
     komentarz_rozwiazany: "Komentarz rozwiązany", komentarz_otwarty: "Komentarz otwarty ponownie", zmiana_statusu: "Zmiana statusu",
     opublikowano: "Potwierdzenie publikacji", link_publikacji: "Link do publikacji", anulowano: "Anulowanie", uniewaznienie_akceptacji: "Unieważnienie akceptacji",
@@ -388,7 +391,7 @@
   function edChecks(pv, cur) {
     const L = (text, kind, st) => ({ text, kind, st });
     return [L("Tytuł roboczy", "przed publikacją", pv.title && !/^Bez tytułu/.test(pv.title) ? "ok" : "no"), L("Filar treści", "przed publikacją", pv.pillarId ? "ok" : "no"),
-      L("Tekst posta", "przed publikacją", (cur.text || "").trim() ? "ok" : "no"), L("Grafika", "zalecane", (cur.assetIds || []).length ? "ok" : "pend"),
+      L("Tekst posta", "przed publikacją", (cur.text || "").trim() ? "ok" : "no"), L("Grafika", "zalecane", RL().hasGfx(cur) ? "ok" : "pend"),
       L("Termin publikacji", "do zaplanowania", cur.date ? "ok" : "pend"), L("Kampania ADS", "opcjonalne", pv.campaignId ? "ok" : "pend")];
   }
   function edChecksHtml(pv, cur, v) {
@@ -470,7 +473,8 @@
       const s4 = sec(4, "Grafiki i pliki", "", `${tpl ? `<p class="gfxnote">Szablon grafiki: <b>${esc(tpl.name)}</b> (${esc(tpl.format)}) · <a href="#/brand/szablony">Bank szablonów</a>${tpl.link && /^https?:\/\//i.test(tpl.link) ? ` · <a href="${esc(tpl.link)}" target="_blank" rel="noopener noreferrer">Otwórz plik</a>` : ""}</p>` : ""}
         <div class="npdrop" id="ed-drop">${assets.length ? assets.map((a) => { const fc = RL().fileChecks(a, cur);
           return `<div class="npasset"><span class="npth">${U.thumb(a)}</span><span class="grow"><b>${esc(a.name)}</b><small class="muted">${esc([a.type, a.width ? `${a.width}×${a.height}` : "", a.ratio].filter(Boolean).join(", "))}</small>${fc.map((x) => `<small class="warntext">${esc(x)}</small>`).join("")}</span>${ro ? "" : `<button type="button" class="btn small ghost" data-act="ver-unlink" data-id="${a.id}">Usuń z wersji</button>`}</div>`; }).join("") : `<p class="muted">Brak materiałów w tej wersji. Przeciągnij tu plik albo użyj przycisków poniżej.</p>`}</div>
-        ${ro ? "" : `<div class="btnrow"><label class="btn small primary">Wgraj z dysku<input type="file" multiple hidden accept="image/*,video/*,application/pdf" data-act-change="ver-upload" data-id="${v.id}"></label><button type="button" class="btn small" data-act="ver-pick" data-id="${v.id}">Wybierz z biblioteki</button></div>`}`);
+        ${ro ? "" : `<div class="btnrow"><label class="btn small primary">Wgraj z dysku<input type="file" multiple hidden accept="image/*,video/*,application/pdf" data-act-change="ver-upload" data-id="${v.id}"></label><button type="button" class="btn small" data-act="ver-pick" data-id="${v.id}">Wybierz z biblioteki</button></div>`}
+        ${assets.length ? "" : U.gfxCheck(v.gfxReady, `data-act-change="ver-gfx" data-id="${v.id}" ${dis}`)}`);
       const s5 = sec(5, "Termin", "", `<div class="nptwo"><div class="field"><label for="v-date">Data publikacji <span class="npreq">wymagane</span></label><input id="v-date" type="date" value="${esc(cur.date)}" data-live ${dis}></div>
         <div class="field"><label for="v-time">Godzina <span class="npopt">opcjonalne</span></label><input id="v-time" type="time" value="${esc(cur.time || "")}" data-live ${dis}></div></div>${gapBox}`);
       verSecs = `<div id="verform" class="npcol" data-vid="${v.id}">${s3}${s4}${s5}</div>`;
@@ -623,7 +627,7 @@
     syncDraft(v);
     if (!saveIfDirty(v)) return;
     const fresh = R().get("versions", v.id);
-    if ((!fresh.text || !fresh.text.trim()) && !(fresh.assetIds || []).length) { U.toast("Dodaj tekst lub materiał przed wysłaniem do akceptacji."); return; }
+    if ((!fresh.text || !fresh.text.trim()) && !RL().hasGfx(fresh)) { U.toast("Dodaj tekst lub grafikę przed wysłaniem do akceptacji."); return; }
     R().sendForApproval(v.id); U.toast("Wysłano do akceptacji.");
   };
   CT.actions["ver-approve"] = (el) => { R().approve(el.dataset.id); U.toast("Zatwierdzono."); };
@@ -636,10 +640,12 @@
     syncDraft(v);
     if (!saveIfDirty(v)) return;
     const fresh = R().get("versions", v.id);
-    if ((!fresh.text || !fresh.text.trim()) && !(fresh.assetIds || []).length) { U.toast("Dodaj tekst lub materiał przed oznaczeniem jako zaplanowany."); return; }
+    if ((!fresh.text || !fresh.text.trim()) && !RL().hasGfx(fresh)) { U.toast("Dodaj tekst lub grafikę przed oznaczeniem jako zaplanowany."); return; }
     R().schedule(v.id); U.toast("Oznaczono jako zaplanowany.");
   };
   CT.actions["ver-scheduled"] = (el) => { syncDraft(vOf(el)); R().setStatus(el.dataset.id, "zaplanowany", "Oznaczono jako zaplanowany w narzędziu platformy"); U.toast("Oznaczono jako zaplanowany."); };
+  /* „Grafika gotowa” zapisuje się od razu (jak szablon), szkic treści zostaje nietknięty. */
+  CT.actions["ver-gfx"] = (el) => { const v = vOf(el); if (!v) return; syncDraft(v); R().setGfxReady(v.id, el.checked); refocus("ver-gfx"); };
   CT.actions["ver-publish"] = (el) => {
     const v = vOf(el); if (!v) return;
     syncDraft(v);

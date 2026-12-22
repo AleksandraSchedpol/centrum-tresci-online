@@ -296,7 +296,7 @@
     if (!drag) return;
     const z = e.target.closest("[data-drop]"); if (!z) return;
     const [zk] = z.dataset.drop.split(":");
-    if ((zk === "day" && ["version", "topic"].includes(drag.kind)) || (zk === "feed" && drag.kind === "feed") || (zk === "stage" && drag.kind === "version")) { e.preventDefault(); z.classList.add("over"); }
+    if ((["day", "lane"].includes(zk) && ["version", "topic"].includes(drag.kind)) || (zk === "feed" && drag.kind === "feed") || (zk === "stage" && drag.kind === "version")) { e.preventDefault(); z.classList.add("over"); }
   });
   document.addEventListener("dragleave", (e) => { const z = e.target.closest("[data-drop]"); if (z && !z.contains(e.relatedTarget)) z.classList.remove("over"); });
   document.addEventListener("drop", (e) => {

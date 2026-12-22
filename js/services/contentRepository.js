@@ -94,6 +94,12 @@ CT.repo = (() => {
       Object.keys(def).forEach((l) => { tl[l] = tl[l] || []; def[l].forEach((v) => { if (!tl[l].some((x) => x.toLowerCase() === v.toLowerCase())) tl[l].push(v); }); });
       db.meta.taskListsV2 = true;
     }
+    /* Kolory filarów czytelne na kartach Harmonogramu: jednorazowo i tylko tam, gdzie został kolor domyślny. */
+    if (!db.meta.pillarColorsV2) {
+      const old = { pl_1: "#7A2040", pl_2: "#A8466E", pl_3: "#2E7D74", pl_4: "#36506E", pl_5: "#C4861C" };
+      db.pillars.forEach((p) => { if (old[p.id] && String(p.color || "").toUpperCase() === old[p.id]) p.color = CT.mockData.pillarColors[p.id]; });
+      db.meta.pillarColorsV2 = true;
+    }
     db.meta.schemaVersion = CT.config.schemaVersion;
   }
   function save() { db.meta.updatedAt = D.nowISO(); return CT.storage.save(db); }
@@ -149,7 +155,7 @@ CT.repo = (() => {
       id: uid("ver"), postId: post.id, channelId: x.channelId, format: x.format || "Post", templateId: x.templateId || "",
       date: x.date || D.today(), time: x.time ?? ((ch && ch.rhythm && ch.rhythm.preferredTime) || ""),
       status: "szkic", text: x.text || "", cta: x.cta || "", hashtags: x.hashtags || "", link: x.link || "",
-      internalNotes: x.internalNotes || "", assetIds: x.assetIds ? x.assetIds.slice() : [],
+      internalNotes: x.internalNotes || "", assetIds: x.assetIds ? x.assetIds.slice() : [], gfxReady: !!x.gfxReady,
       approval: null, publishedAt: null, publishedUrl: "", feedRank: null, metaPostId: x.metaPostId || "", history: [],
       createdAt: D.nowISO(), updatedAt: D.nowISO(),
     };
@@ -200,7 +206,7 @@ CT.repo = (() => {
   function duplicateVersion(vid, channelId) {
     const s = get("versions", vid); const p = get("posts", s.postId);
     const v = newVersion(p, { channelId, format: s.format, date: s.date, time: s.time, text: s.text, cta: s.cta,
-      hashtags: s.hashtags, link: s.link, internalNotes: s.internalNotes, assetIds: s.assetIds });
+      hashtags: s.hashtags, link: s.link, internalNotes: s.internalNotes, assetIds: s.assetIds, gfxReady: s.gfxReady });
     pushHist(v, ev("duplikacja", `Skopiowano treść z wersji: ${chName(s.channelId)}`));
     commit(); return v;
   }
@@ -252,6 +258,12 @@ CT.repo = (() => {
     if ((v.templateId || "") === (templateId || "")) return;
     pushHist(v, ev("szablon_grafiki", t ? `Przypisano szablon grafiki: ${t.name}` : "Odpięto szablon grafiki", v.templateId || null, templateId || null));
     v.templateId = templateId || ""; commit();
+  }
+  /* „Grafika gotowa” bez wgrywania pliku (plik jest poza aplikacją). Tak jak szablon: nie unieważnia akceptacji i nie zmienia updatedAt. */
+  function setGfxReady(vid, on) {
+    const v = get("versions", vid); if (!v || !!v.gfxReady === !!on) return;
+    pushHist(v, ev("grafika_gotowa", on ? "Odhaczono: grafika gotowa (plik poza aplikacją)" : "Cofnięto odhaczenie: grafika gotowa"));
+    v.gfxReady = !!on; commit();
   }
   function deleteTemplate(id) {
     db.gfxTemplates = db.gfxTemplates.filter((x) => x.id !== id);
@@ -659,7 +671,7 @@ CT.repo = (() => {
   /* Każda operacja zapisu najpierw sprawdza, czy karta jest aktualna. Odczyty działają zawsze. */
   const writers = { add, update, remove, setSettings, createPost, savePost, deletePost, addVersion, duplicateVersion, deleteVersion,
     moveVersion, saveVersion, setStatus, sendForApproval, approve, requestChanges, markPublished, setPublishedUrl, setFeedOrder,
-    applyFeedOrderToDates, schedule, setTemplate, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
+    applyFeedOrderToDates, schedule, setTemplate, setGfxReady, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
     markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
     saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport,
     addTimeEntry, removeTimeEntry, saveMember, deleteTeamTask, markHandedOver };

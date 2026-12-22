@@ -3,7 +3,7 @@ CT.afterRender = {};
 CT.ui = {
   state: {
     channel: "all", railOpen: false,
-    calMode: "month", calMonth: null, calWeek: null, calStatus: "", calBrand: "",
+    calMode: "month", calMonth: null, calWeek: null, calStatus: "", calBrand: "", calPick: "", calSel: "", calFilters: false,
     feedChannel: null, videoTrack: "both", draft: null, replyTo: null, device: "mobile",
     filters: {},
   },
@@ -225,6 +225,8 @@ CT.views = {};
 
   /* --- elementy widoków --- */
   U.head = (title, desc = "", actions = "") => `<div class="vhead"><div><h1>${esc(title)}</h1>${desc ? `<p>${desc}</p>` : ""}</div><div class="vactions">${actions}</div></div>`;
+  /* Odhaczenie „Grafika gotowa” bez wgrywania pliku (Harmonogram, karta posta, nowy post). */
+  U.gfxCheck = (on, attrs) => `<label class="gfxok"><input type="checkbox" ${on ? "checked" : ""} ${attrs}><span>Grafika gotowa<small>Plik zostaje u Ciebie, np. w Canvie albo na dysku</small></span></label>`;
   U.empty = (text, action = "") => `<div class="emptybox"><p>${esc(text)}</p>${action}</div>`;
   U.filterVal = (view, key, def = "") => ((U.state.filters[view] || {})[key] ?? def);
   U.filterSelect = (view, key, label, options, blank = "Wszystkie") => `<label class="fsel"><span>${esc(label)}</span><select data-filter="${view}.${key}"><option value="">${esc(blank)}</option>${options.map(([v, l]) => `<option value="${esc(v)}" ${String(U.filterVal(view, key)) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;

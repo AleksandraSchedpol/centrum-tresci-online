@@ -258,128 +258,20 @@
     try { await navigator.clipboard.writeText(txt); U.toast("Skopiowano briefing."); } catch (e) { U.dialog(`<h2>Briefing</h2><textarea class="copybox" rows="16">${esc(txt)}</textarea>`); }
   };
 
-  /* ================= HARMONOGRAM ================= */
-  function vChip(v) {
-    const p = R().get("posts", v.postId) || {}; const ch = R().get("channels", v.channelId) || {};
-    const ds = RL().displayStatus(v); const w = RL().warnings(v);
-    const a = R().get("assets", (v.assetIds || [])[0]);
-    const locked = v.status === "opublikowany"; const rd = RL().readiness(v);
-    return `<div class="vchip${ds === "anulowany" ? " cancelled" : ""}${rd.gap ? " gap-" + rd.level : ""}" role="button" tabindex="0" draggable="${!locked}" data-drag="version:${v.id}" data-route="post/${v.postId}?v=${v.id}" style="--c:${ch.color || "#7A2040"}" title="${esc(p.title)}">
-      <span class="th">${a ? U.thumb(a) : esc((p.title || "?").charAt(0).toUpperCase())}</span>
-      <span class="tx"><span class="t">${esc(p.title || "Bez tytułu")}</span>
-      <span class="m">${U.dot(ds)}<span>${esc(ch.mono || "")} ${esc(U.platShort(ch))}</span>${v.time ? `<span>${esc(v.time)}</span>` : ""}<span>${esc(v.format)}</span>${w.length ? `<b class="warnflag" title="${esc(w.join(" "))}">!</b>` : ""}</span>${rd.gap ? `<span class="gapflag ${rd.level}" title="Brakuje: ${esc(rd.missing.join(" i "))}">${esc(rd.label)}</span>` : ""}</span>
-    </div>`;
-  }
-  CT.ui.vChip = vChip;
-  function calVersions() {
-    const st = U.state;
-    const ds = (v) => RL().displayStatus(v);
-    const pass = (v) => !st.calStatus
-      || (st.calStatus === "ready" ? ["zatwierdzony", "zaplanowany", "do_opublikowania"].includes(ds(v)) && v.date >= D.today()
-      : st.calStatus === "late" ? RL().isLate(v) : ds(v) === st.calStatus);
-    /* Anulowane zostają w historii i w danych. W kalendarzu są domyślnie ukryte, przełącznik pokazuje je przekreślone. */
-    const showCancelled = st.calShowCancelled || st.calStatus === "anulowany";
-    return R().list("versions", (v) => RL().inFilter(v) && pass(v) && (showCancelled || v.status !== "anulowany")
-      && (!st.calBrand || (R().get("channels", v.channelId) || {}).brandId === st.calBrand));
-  }
-  /* Podsumowanie wybranego miesiąca: te same dane co kalendarz, bez osobnych liczników. */
-  function monthSummary(ym) {
-    const vs = R().list("versions", (v) => RL().inFilter(v) && v.status !== "anulowany" && v.date.startsWith(ym));
-    const approved = vs.filter((v) => ["zatwierdzony", "zaplanowany", "opublikowany"].includes(v.status)).length;
-    const review = vs.filter((v) => ["do_akceptacji", "poprawki"].includes(v.status)).length;
-    const cell = (n, l) => `<div class="msum-c"><b>${n}</b><span>${esc(l)}</span></div>`;
-    return `<section class="msum" aria-label="Podsumowanie miesiąca"><h2>${esc(D.monthLabel(ym))}</h2>
-      <div class="msum-n">${cell(vs.length, U.plural(vs.length, "post w miesiącu", "posty w miesiącu", "postów w miesiącu"))}${cell(approved, RL().approval() ? "zatwierdzonych" : "zaplanowanych lub opublikowanych")}${RL().approval() ? cell(review, "do przeglądu") : ""}</div></section>`;
-  }
+  /* ================= HARMONOGRAM: pipeline i wspólna instrukcja (widoki kalendarza: views-schedule.js) ================= */
   /* Karta „Jak to działa”: zwijana, stan zapamiętany w ustawieniach. */
+  U.howtoSteps = () => {
+    const s = (n, t, d) => `<li><b>${n}</b><span><strong>${esc(t)}</strong>${esc(d)}</span></li>`;
+    return `<ol>${s("1", "Planujesz. ", "Dodaj post albo przeciągnij temat z Banku tematów na dzień. Przeciągnięcie posta na inny dzień zmienia termin, a poprzednia i nowa data trafiają do historii.")}
+      ${RL().approval() ? s("2", "Przełożony akceptuje. ", "Wysyłasz wersję do akceptacji, przełożony zatwierdza albo zgłasza poprawki. Zmiana treści zatwierdzonego posta cofa akceptację.") : s("2", "Uzupełniasz i planujesz. ", "Dodaj treść i grafikę, zaplanuj post w narzędziu platformy i oznacz go jako zaplanowany. Zmiana treści zaplanowanego posta cofa go do przygotowania.")}
+      ${s("3", "Publikujesz i potwierdzasz. ", "Post publikujesz ręcznie w narzędziu platformy i klikasz OPUBLIKOWANO. Wersja trafia do Archiwum z datą potwierdzenia.")}</ol>`;
+  };
   function howto() {
     if (R().settings().hideHowto) return "";
-    const s = (n, t, d) => `<li><b>${n}</b><span><strong>${esc(t)}</strong>${esc(d)}</span></li>`;
-    return `<section class="card howto"><div class="cardhead"><h2>Jak działa ta strona</h2><span class="howto-r"><span class="muted small">Wrócisz tu przyciskiem „Jak to działa”.</span><button class="btn small ghost" data-act="howto-hide">Ukryj</button></span></div>
-      <ol>${s("1", "Planujesz. ", "Dodaj post albo przeciągnij temat z Banku tematów na dzień. Przeciągnięcie posta na inny dzień zmienia termin, a poprzednia i nowa data trafiają do historii.")}
-      ${RL().approval() ? s("2", "Przełożony akceptuje. ", "Wysyłasz wersję do akceptacji, przełożony zatwierdza albo zgłasza poprawki. Zmiana treści zatwierdzonego posta cofa akceptację.") : s("2", "Uzupełniasz i planujesz. ", "Dodaj treść i grafikę, zaplanuj post w narzędziu platformy i oznacz go jako zaplanowany. Zmiana treści zaplanowanego posta cofa go do przygotowania.")}
-      ${s("3", "Publikujesz i potwierdzasz. ", "Post publikujesz ręcznie w narzędziu platformy i klikasz OPUBLIKOWANO. Wersja trafia do Archiwum z datą potwierdzenia.")}</ol></section>`;
+    return `<section class="card howto"><div class="cardhead"><h2>Jak działa ta strona</h2><span class="howto-r"><span class="muted small">Wrócisz tu przyciskiem „Jak to działa”.</span><button class="btn small ghost" data-act="howto-hide">Ukryj</button></span></div>${U.howtoSteps()}</section>`;
   }
   CT.actions["howto-hide"] = () => R().setSettings({ hideHowto: true });
   CT.actions["howto-show"] = () => R().setSettings({ hideHowto: false });
-  CT.actions["cal-cancelled"] = (el) => { U.state.calShowCancelled = el.checked; CT.render(); };
-  function topicsPanel() {
-    const bf = RL().brandFilter();
-    const ts = R().list("topics", (t) => (t.targets || ["social"]).includes("social") && t.status !== "wykorzystany" && (!bf || !t.brandId || t.brandId === bf))
-      .sort((a, b) => ["wysoki", "sredni", "niski"].indexOf(a.priority) - ["wysoki", "sredni", "niski"].indexOf(b.priority));
-    return `<aside class="card topics-panel"><h2>Bank tematów</h2><p class="muted small">Przeciągnij temat na dzień, żeby utworzyć post. Temat zostaje w banku z powiązaniem.</p>
-      ${ts.length ? ts.map((t) => `<div class="topic" draggable="true" data-drag="topic:${t.id}" title="${esc(t.description || "")}"><span class="grip">⋮⋮</span><span><b>${esc(t.title)}</b><small>${esc(U.label(CT.config.topicStatuses, t.status))}${t.priority ? ", " + esc(U.label(CT.config.priorities, t.priority)) : ""}${(t.postIds || []).length ? `, postów: ${t.postIds.length}` : ""}</small></span></div>`).join("") : `<p class="muted small">Bank jest pusty.</p>`}
-      <button class="btn ghost small" data-act="quick-topic">Dodaj temat</button></aside>`;
-  }
-  CT.views["studio/harmonogram"] = () => {
-    const st = U.state; const t = D.today();
-    if (!st.calMonth) st.calMonth = t.slice(0, 7);
-    if (!st.calWeek) st.calWeek = D.weekStart(t);
-    const vs = calVersions();
-    const modeBtn = (m, l) => `<button class="seg${st.calMode === m ? " on" : ""}" data-act="cal-mode" data-mode="${m}">${l}</button>`;
-    const period = st.calMode === "week" ? `${D.fmtDay(st.calWeek)} – ${D.fmtFull(D.addDays(st.calWeek, 6))}` : D.monthLabel(st.calMonth);
-    const statusOpts = [["ready", "Gotowe do publikacji"], ["late", "Po terminie"]].concat(CT.config.statuses.filter((s) => RL().approval() || !["do_akceptacji", "poprawki", "zatwierdzony"].includes(s.id)).map((s) => [s.id, RL().statusMeta(s.id).label]));
-    const pipe = st.calMode === "pipeline";
-    const toolbar = `<div class="toolbar">
-      <div class="segs">${modeBtn("month", "Miesiąc")}${modeBtn("week", "Tydzień")}${modeBtn("list", "Lista")}${modeBtn("pipeline", "Pipeline")}</div>
-      ${pipe ? "" : `<div class="pager"><button class="icon" data-act="cal-prev" aria-label="Poprzedni okres">‹</button><b>${esc(period)}</b><button class="icon" data-act="cal-next" aria-label="Następny okres">›</button><button class="btn ghost small" data-act="cal-today">Dziś</button></div>`}
-      <label class="fsel"><span>Status</span><select data-act-change="cal-status"><option value="">Wszystkie</option>${statusOpts.map(([v, l]) => `<option value="${v}" ${st.calStatus === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-      ${RL().channelFilter() ? "" : `<label class="fsel"><span>Marka</span><select data-act-change="cal-brand"><option value="">Wszystkie</option>${U.opt.brands().map(([v, l]) => `<option value="${v}" ${st.calBrand === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`}
-      ${pipe ? "" : `<label class="check togglecancel"><input type="checkbox" data-act-change="cal-cancelled" ${st.calShowCancelled || st.calStatus === "anulowany" ? "checked" : ""} ${st.calStatus === "anulowany" ? "disabled" : ""}> Pokaż anulowane</label>`}
-    </div>`;
-    let body;
-    if (pipe) {
-      body = pipelineHtml(vs);
-    } else if (st.calMode === "list") {
-      const anyMonth = ["ready", "late"].includes(st.calStatus);
-      const rows = vs.filter((v) => anyMonth || v.date.startsWith(st.calMonth)).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
-      body = rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Data</th><th>Godz.</th><th>Temat</th><th>Kanał</th><th>Format</th><th>Status</th><th>Uwagi</th></tr></thead><tbody>
-        ${rows.map((v) => `<tr data-route="post/${v.postId}?v=${v.id}" class="click${v.status === "anulowany" ? " cancelled" : ""}${RL().readiness(v).gap ? " gaprow-" + RL().readiness(v).level : ""}"><td>${D.fmtDay(v.date)}</td><td>${esc(v.time || "")}</td><td><b>${esc(R().postTitle(v))}</b></td><td>${U.chTag(R().get("channels", v.channelId))}</td><td>${esc(v.format)}</td><td>${U.badge(RL().displayStatus(v))}</td><td class="small">${esc(RL().warnings(v).concat(RL().issues(v)).join(" "))}</td></tr>`).join("")}
-        </tbody></table></div>` : U.empty("Brak postów w tym miesiącu.", `<button class="btn primary" data-act="quick-post">Dodaj post</button>`);
-    } else {
-      let start, end;
-      if (st.calMode === "week") { start = st.calWeek; end = D.addDays(start, 6); }
-      else { const ms = D.monthStart(st.calMonth); const me = D.monthEnd(st.calMonth); start = D.weekStart(ms); end = D.addDays(D.weekStart(me), 6); }
-      const byDay = {};
-      vs.forEach((v) => { (byDay[v.date] = byDay[v.date] || []).push(v); });
-      const evs = {}; R().list("events").forEach((e) => { (evs[e.date] = evs[e.date] || []).push(e); });
-      const nls = {}; if (!RL().channelFilter()) R().list("newsletters", (n) => n.date && n.status !== "anulowany").forEach((n) => { (nls[n.date] = nls[n.date] || []).push(n); });
-      let cells = D.DOWS.map((d) => `<div class="dow">${d}</div>`).join("");
-      for (let d = start; d <= end; d = D.addDays(d, 1)) {
-        const dw = D.dow(d);
-        const cls = ["day", dw === 0 || dw === 6 ? "wkend" : "", st.calMode === "month" && !d.startsWith(st.calMonth) ? "out" : "", d === t ? "today" : ""].join(" ");
-        const items = (byDay[d] || []).sort((a, b) => (a.time || "99").localeCompare(b.time || "99")).map(vChip).join("");
-        const ev = (evs[d] || []).map((e) => `<span class="evt" title="${esc(e.notes || "")}">${esc(e.title)}</span>`).join("")
-          + (nls[d] || []).map((n) => { const l = R().get("nlLists", n.listId) || {}; return `<button class="nlchip" style="--c:${l.color || "#7A2040"}" data-act="nl-open" data-id="${n.id}" title="${esc(n.title)}">✉ ${esc(l.short || "NL")}: ${esc(n.title)}</button>`; }).join("");
-        cells += `<div class="${cls}" data-drop="day:${d}"><div class="dtop"><span class="dnum">${Number(d.slice(8))}</span><button class="add" data-act="cal-add" data-date="${d}" aria-label="Dodaj post ${D.fmtDay(d)}">+</button></div>${ev}${items}</div>`;
-      }
-      body = `<div class="calwrap"><div class="cal ${st.calMode}">${cells}</div></div>
-        <div class="legend">${["szkic", "w_przygotowaniu", ...(RL().approval() ? ["do_akceptacji", "poprawki", "zatwierdzony"] : []), "zaplanowany", "do_opublikowania", "opublikowany", "opozniony"].map((s) => `<span>${U.dot(s)}${esc(RL().statusMeta(s).label)}</span>`).join("")}<span><b class="warnflag">!</b>Niezgodne z rytmem kanału</span></div>`;
-    }
-    const helpBtn = R().settings().hideHowto ? `<button class="btn ghost" data-act="howto-show">Jak to działa</button>` : "";
-    return U.head("Harmonogram", "Przeciągnij post na inny dzień, żeby zmienić termin. Każda zmiana trafia do historii z poprzednią i nową datą.", `${helpBtn}<button class="btn ghost" data-act="plan-topics">Zaplanuj tematy</button><button class="btn primary" data-act="quick-post">Dodaj post</button>`)
-      + howto() + planTiles() + (pipe ? "" : monthSummary(st.calMode === "week" ? st.calWeek.slice(0, 7) : st.calMonth)) + toolbar + (pipe ? body : `<div class="cal-layout"><div>${body}</div>${topicsPanel()}</div>`);
-  };
-
-  /* Kafelki nad Harmonogramem: liczone z danych, klik ustawia widok i filtr. */
-  function planTiles() {
-    const st = U.state; const t = D.today(); const ws = D.weekStart(t); const we = D.addDays(ws, 6);
-    const ym = t.slice(0, 7); const pym = D.addMonths(ym, -1);
-    const vs = R().list("versions", (v) => RL().inFilter(v) && v.status !== "anulowany");
-    const active = vs.filter((v) => v.status !== "opublikowany");
-    const late = active.filter((v) => RL().isLate(v)).length;
-    const inWeek = (v, a, b) => v.date >= a && v.date <= b;
-    const week = vs.filter((v) => inWeek(v, ws, we)).length; const pweek = vs.filter((v) => inWeek(v, D.addDays(ws, -7), D.addDays(ws, -1))).length;
-    const ready = active.filter((v) => ["zatwierdzony", "zaplanowany"].includes(v.status) && v.date >= t).length;
-    const pub = vs.filter((v) => v.status === "opublikowany" && v.date.startsWith(ym)).length;
-    const ppub = vs.filter((v) => v.status === "opublikowany" && v.date.startsWith(pym)).length;
-    return `<div class="ptiles">
-      ${U.tile({ tone: "pink", key: "pipeline", label: "W toku", value: active.length, sub: late ? `w tym po terminie: ${late}` : "wszystkie nieopublikowane", on: st.calMode === "pipeline" })}
-      ${U.tile({ tone: "sage", key: "week", label: "W tym tygodniu", value: week, sub: U.delta(week, pweek, "poprzedni tydzień"), on: st.calMode === "week" && st.calWeek === ws && !st.calStatus })}
-      ${U.tile({ tone: "sand", key: "ready", label: "Gotowe do publikacji", value: ready, sub: RL().approval() ? "zatwierdzone i zaplanowane" : "zaplanowane", on: st.calStatus === "ready" })}
-      ${U.tile({ tone: "lilac", key: "published", label: "Opublikowane w miesiącu", value: pub, sub: U.delta(pub, ppub, "poprzedni miesiąc"), on: st.calStatus === "opublikowany" })}
-    </div>`;
-  }
 
   /* Pipeline: kolumny według zapisanego statusu. Przeciągnięcie wykonuje ten sam krok procesu co przycisk w karcie posta. */
   const STAGES_FULL = ["szkic", "w_przygotowaniu", "do_akceptacji", "poprawki", "zatwierdzony", "zaplanowany", "opublikowany"];
@@ -403,6 +295,7 @@
       <div class="pipe">${Object.entries(stageMap()).map(([s, sts]) => { const items = list.filter((v) => sts.includes(v.status)).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
         return `<section class="pcol" data-drop="stage:${s}"><h3>${U.dot(s)}${esc(RL().statusMeta(s).label)}<span class="cnt">${items.length}</span></h3>${items.map(pCard).join("") || `<p class="muted small pempty">Brak</p>`}</section>`; }).join("")}</div>`;
   }
+  U.pipelineHtml = pipelineHtml;
   CT.dropHandlers = CT.dropHandlers || {};
   CT.dropHandlers.stage = (kind, id, stage) => {
     if (kind !== "version") return;
@@ -414,7 +307,7 @@
       if (st === "opublikowany") return no("Opublikowany post zmienisz w karcie posta.");
       if (stage === "szkic" || stage === "w_przygotowaniu") { R().setStatus(id, stage, "Zmiana etapu pracy (pipeline)"); return; }
       if (stage === "zaplanowany") {
-        if ((!v.text || !v.text.trim()) && !(v.assetIds || []).length) return no("Dodaj tekst lub materiał przed oznaczeniem jako zaplanowany.");
+        if ((!v.text || !v.text.trim()) && !RL().hasGfx(v)) return no("Dodaj tekst lub grafikę przed oznaczeniem jako zaplanowany.");
         R().schedule(id); return no("Oznaczono jako zaplanowany.");
       }
       if (stage === "opublikowany") return CT.actions["ver-publish"]({ dataset: { id } });
@@ -428,7 +321,7 @@
     }
     if (stage === "do_akceptacji") {
       if (!working.includes(st)) return no("Do akceptacji wysyłasz szkic, post w przygotowaniu albo po poprawkach.");
-      if ((!v.text || !v.text.trim()) && !(v.assetIds || []).length) return no("Dodaj tekst lub materiał przed wysłaniem do akceptacji.");
+      if ((!v.text || !v.text.trim()) && !RL().hasGfx(v)) return no("Dodaj tekst lub grafikę przed wysłaniem do akceptacji.");
       R().sendForApproval(id); return no("Wysłano do akceptacji.");
     }
     if (stage === "poprawki") { if (st !== "do_akceptacji") return no("Poprawki zgłasza się do posta w akceptacji."); return CT.actions["ver-changes"]({ dataset: { id } }); }
@@ -448,35 +341,6 @@
     else if (k === "archive") { CT.go("studio/archiwum"); return; }
     CT.go("studio/harmonogram");
   };
-  CT.actions["cal-mode"] = (el) => { U.state.calMode = el.dataset.mode; CT.render(); };
-  CT.actions["cal-prev"] = () => { const s = U.state; if (s.calMode === "week") s.calWeek = D.addDays(s.calWeek, -7); else s.calMonth = D.addMonths(s.calMonth, -1); CT.render(); };
-  CT.actions["cal-next"] = () => { const s = U.state; if (s.calMode === "week") s.calWeek = D.addDays(s.calWeek, 7); else s.calMonth = D.addMonths(s.calMonth, 1); CT.render(); };
-  CT.actions["cal-today"] = () => { const s = U.state; s.calMonth = D.today().slice(0, 7); s.calWeek = D.weekStart(D.today()); CT.render(); };
-  CT.actions["cal-status"] = (el) => { U.state.calStatus = el.value; CT.render(); };
-  CT.actions["cal-brand"] = (el) => { U.state.calBrand = el.value; CT.render(); };
-  CT.actions["cal-add"] = (el) => { U.state.newPostDate = el.dataset.date; CT.go("post/new"); };
-
-  /* Upuszczenie na dzień: zmiana terminu posta albo utworzenie posta z tematu. */
-  CT.dropHandlers = CT.dropHandlers || {};
-  CT.dropHandlers.day = (kind, id, day) => {
-    if (kind === "version") {
-      const v = R().get("versions", id); if (!v || v.date === day) return;
-      if (v.status === "opublikowany") { U.toast("Opublikowanego posta nie można przenieść."); return; }
-      R().moveVersion(id, day);
-      const w = RL().warnings(R().get("versions", id));
-      U.toast(`Przeniesiono na ${D.fmtDay(day)}.${w.length ? " Uwaga: " + w[0] : ""}`);
-    } else if (kind === "topic") {
-      const tp = R().get("topics", id); if (!tp) return;
-      const cf = RL().channelFilter();
-      const active = R().list("channels", (c) => c.active !== false);
-      const chId = cf || (tp.channelIds || []).find((x) => active.some((c) => c.id === x)) || (active[0] && active[0].id);
-      if (!chId) { U.toast("Najpierw dodaj aktywny kanał w Ustawieniach."); return; }
-      const ch = R().get("channels", chId);
-      const { post } = R().createPost({ title: tp.title, brandId: tp.brandId || ch.brandId, pillarId: tp.pillarId, goal: tp.goal, concept: [tp.description, tp.hook].filter(Boolean).join("\n\nHook: "), topicId: tp.id }, [{ channelId: chId, date: day }]);
-      U.toast(`Utworzono post „${post.title}” na ${D.fmtDay(day)} (${ch.name}).`);
-    }
-  };
-
   /* ================= PODGLĄD FEEDU ================= */
   CT.views["studio/feed"] = () => {
     const chs = R().list("channels", (c) => c.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));

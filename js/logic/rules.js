@@ -49,13 +49,15 @@ CT.rules = (() => {
     return w;
   }
   /* Lista „Do uzupełnienia przed publikacją” (wersja + jej post). Nic nie jest zapisywane. Tytuł „Bez tytułu…” to wartość zastępcza z formularza Nowy post. */
+  /* Grafika jest, gdy wersja ma plik z Biblioteki albo odhaczone „Grafika gotowa” (plik zostaje poza aplikacją). */
+  const hasGfx = (v) => !!(v.assetIds && v.assetIds.length) || !!v.gfxReady;
   function todo(v) {
     if (FINAL.includes(v.status)) return [];
     const p = R().get("posts", v.postId) || {}; const out = [];
     if (!p.title || /^Bez tytułu/.test(p.title)) out.push("tytuł roboczy");
     if (!p.pillarId) out.push("filar treści");
     if (!v.text || !v.text.trim()) out.push("tekst");
-    if (!v.assetIds || !v.assetIds.length) out.push("grafika");
+    if (!hasGfx(v)) out.push("grafika");
     return out;
   }
   /* Etap workflow wersji (do kafelka Workflow i filtra „Etap” w Kartach postów): dodania (sam temat), uzupelnienia (jest część treści, są braki z todo()), gotowe (komplet, jeszcze niezaplanowane), zaplanowane, opublikowane. Anulowane: null. */
@@ -64,24 +66,32 @@ CT.rules = (() => {
     if (v.status === "opublikowany") return "opublikowane";
     /* Etap wynika z kompletności treści, nie tylko ze statusu: wersja „zaplanowana” z samym tematem (data jest, tekstu i grafiki brak) to nadal „do dodania”. */
     const planned = ["zaplanowany", "zatwierdzony"].includes(v.status);
-    if (!(v.text && v.text.trim()) && !(v.assetIds && v.assetIds.length)) return "dodania";
+    if (!(v.text && v.text.trim()) && !hasGfx(v)) return "dodania";
     if (todo(v).length) return "uzupelnienia";
     return planned ? "zaplanowane" : "gotowe";
   }
   function issues(v) {
     const out = [];
     if (!v.text || !v.text.trim()) out.push("brak tekstu");
-    if (!v.assetIds || !v.assetIds.length) out.push("brak materiałów");
+    if (!hasGfx(v)) out.push("brak grafiki");
     return out;
   }
 
-  /* Gotowość wersji: temat jest zawsze (tytuł posta), treść = niepusty tekst, grafika = co najmniej jeden materiał.
+  /* Stan posta w Harmonogramie: off (anulowany), pub (opublikowany), late (po terminie), miss (brak opisu lub grafiki albo zgłoszone poprawki), ok (komplet). */
+  function planState(v) {
+    if (v.status === "anulowany") return "off";
+    if (v.status === "opublikowany") return "pub";
+    if (isLate(v)) return "late";
+    return issues(v).length || v.status === "poprawki" ? "miss" : "ok";
+  }
+
+  /* Gotowość wersji: temat jest zawsze (tytuł posta), treść = niepusty tekst, grafika = hasGfx().
      level: "ready" (komplet), "soft" (czegoś brakuje, jest jeszcze czas), "active" (brakuje, a termin mieści się
      w oknie przypomnień z Ustawień), "none" (po terminie albo zamknięty, bez podświetlenia). Nic z tego nie jest zapisywane. */
   const remindDays = () => { const n = Number(R().settings().remindDays); return Number.isFinite(n) && n >= 1 ? Math.round(n) : 10; };
   const daysTo = (date) => Math.round((D.toUTC(date) - D.toUTC(D.today())) / 86400000);
   function readiness(v) {
-    const text = !!(v.text && v.text.trim()); const gfx = !!(v.assetIds && v.assetIds.length);
+    const text = !!(v.text && v.text.trim()); const gfx = hasGfx(v);
     const missing = []; if (!text) missing.push("treści"); if (!gfx) missing.push("grafiki");
     const live = !FINAL.includes(v.status) && !!v.date && v.date >= D.today();
     const days = v.date ? daysTo(v.date) : null;
@@ -148,12 +158,12 @@ CT.rules = (() => {
       vs.forEach((v) => {
         const ch = R().chName(v.channelId); const fin = FINAL.includes(v.status); const planned = fin || ["zaplanowane"].includes(stage(v));
         subs.push({ id: `${v.id}:text`, title: `${ch}: tekst`, done: planned || !!(v.text && v.text.trim()) });
-        subs.push({ id: `${v.id}:gfx`, title: `${ch}: grafika`, done: planned || !!(v.assetIds && v.assetIds.length) });
+        subs.push({ id: `${v.id}:gfx`, title: `${ch}: grafika`, done: planned || hasGfx(v) });
         subs.push({ id: `${v.id}:plan`, title: `${ch}: zaplanuj publikację`, done: planned });
       });
       const dates = open.map((v) => v.date).filter(Boolean).sort();
       const due = dates[0] || "";
-      const started = open.some((v) => (v.text && v.text.trim()) || (v.assetIds && v.assetIds.length));
+      const started = open.some((v) => (v.text && v.text.trim()) || hasGfx(v));
       const near = due && dayDiff(due, D.today()) <= remindDays();
       out.push({ id: "post:" + p.id, auto: true, postId: p.id, title: `Post: ${p.title || "Bez tytułu"}`, status: started || near ? "w_realizacji" : "w_kolejce",
         due, eta: "", archived: false, priority: "", group: "Social media", subtasks: subs, history: [], versionId: open[0].id });
@@ -282,6 +292,17 @@ CT.rules = (() => {
     ["late", "today", "week"].forEach((k) => res[k].sort((a, b) => a.date.localeCompare(b.date) || pr(a) - pr(b)));
     res.team.sort((a, b) => a.rank - b.rank || (a.date || "9").localeCompare(b.date || "9"));
     return res;
+  }
+  /* Dni postów z rytmu kanału, w których od dziś do końca tygodnia nic nie zaplanowano: [{ channel, day }].
+     Kanał, który ma już tyle postów, ile zakłada rytm na tydzień, nie zgłasza luki (posty mogą wypaść w inne dni). */
+  function feedGaps(ws) {
+    const t = D.today(); const cf = channelFilter(); const out = [];
+    for (const ch of R().list("channels", (c) => c.active !== false && (!cf || c.id === cf)).sort((a, b) => (a.order || 0) - (b.order || 0))) {
+      const r = ch.rhythm || {}; const vs = R().list("versions", (v) => v.channelId === ch.id && v.date >= ws && v.date <= D.addDays(ws, 6) && v.status !== "anulowany" && isFeed(v));
+      if (r.perWeek && vs.length >= r.perWeek) continue;
+      (r.feedDays || []).forEach((dw) => { const day = D.addDays(ws, (dw + 6) % 7); if (day >= t && !vs.some((v) => v.date === day)) out.push({ channel: ch, day }); });
+    }
+    return out;
   }
   function rhythmGaps(ws) {
     const t = D.today(); const we = D.addDays(ws, 6); const out = [];
@@ -452,5 +473,5 @@ CT.rules = (() => {
 
   return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamAttention,
     FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, relDay, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
-    dayAgenda, closedIn, weekTasks, weekLanes, weekProgress, rhythmGaps, needsAttention, fileChecks, engagement };
+    dayAgenda, closedIn, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, hasGfx, planState, needsAttention, fileChecks, engagement };
 })();
