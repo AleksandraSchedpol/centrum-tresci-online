@@ -33,6 +33,8 @@ CT.rules = (() => {
   }
   const brandMatch = (brandId) => { const b = brandFilter(); return !b || !brandId || brandId === b; };
 
+  /* Stałe dni postów działają tylko po włączeniu w ustawieniach kanału (feedDaysOn). Bez nich liczy się minimum w tygodniu (perWeek). */
+  const fixedDays = (ch) => { const r = (ch && ch.rhythm) || {}; return r.feedDaysOn ? r.feedDays || [] : []; };
   function warnings(v) {
     const ch = R().get("channels", v.channelId);
     if (!ch || !v.date) return [];
@@ -40,7 +42,7 @@ CT.rules = (() => {
     const dw = D.dow(v.date);
     const w = [];
     if (r.noFeedWeekend && isFeed(v) && (dw === 0 || dw === 6)) w.push("W weekend na tym kanale publikujemy tylko stories.");
-    else if (r.feedDays && r.feedDays.length && isFeed(v) && !r.feedDays.includes(dw)) w.push(`Dni postów na tym kanale: ${r.feedDays.map((x) => D.DOW_FULL[x]).join(", ")}.`);
+    else if (fixedDays(ch).length && isFeed(v) && !fixedDays(ch).includes(dw)) w.push(`Dni postów na tym kanale: ${fixedDays(ch).map((x) => D.DOW_FULL[x]).join(", ")}.`);
     if (r.storiesDays && r.storiesDays.length && !isFeed(v) && !r.storiesDays.includes(dw)) w.push(`Dni stories na tym kanale: ${r.storiesDays.map((x) => D.DOW_FULL[x]).join(", ")}.`);
     if (r.storiesPerDay && !isFeed(v)) {
       const n = R().list("versions", (x) => x.channelId === v.channelId && x.date === v.date && !isFeed(x) && x.status !== "anulowany").length;
@@ -83,6 +85,46 @@ CT.rules = (() => {
     if (v.status === "opublikowany") return "pub";
     if (isLate(v)) return "late";
     return issues(v).length || v.status === "poprawki" ? "miss" : "ok";
+  }
+
+  /* Stan wydania newslettera na tej samej skali co planState. */
+  function nlState(n) {
+    if (n.status === "anulowany") return "off";
+    if (n.status === "wyslany") return "pub";
+    if (n.date && n.date < D.today()) return "late";
+    return n.status === "gotowy" ? "ok" : "miss";
+  }
+  /* Publikacje od dnia a do dnia b: jedno liczenie dla Harmonogramu i Mapy tygodnia. Jedna wersja kanałowa = jedna publikacja,
+     newsletter też jest publikacją (nie należy do żadnego kanału, więc filtr kanału go ukrywa). Bez anulowanych.
+     Kanał wyłączony („do decyzji”) liczy się, gdy ma posty. */
+  function publications(a, b) {
+    const cf = channelFilter(); const hit = (d) => !!d && d >= a && d <= b;
+    const vs = R().list("versions", (v) => (cf ? v.channelId === cf : !!R().get("channels", v.channelId)) && v.status !== "anulowany" && hit(v.date));
+    const ns = cf ? [] : R().list("newsletters", (n) => n.status !== "anulowany" && hit(n.date));
+    return [...vs.map((v) => ({ kind: "post", id: v.id, date: v.date, time: v.time || "", rec: v, state: planState(v) })), ...ns.map((n) => ({ kind: "newsletter", id: n.id, date: n.date, time: "", rec: n, state: nlState(n) }))]
+      .sort((x, y) => (x.date + (x.time || "99")).localeCompare(y.date + (y.time || "99")));
+  }
+
+  /* Bank tematów: gdzie i kiedy temat był użyty. Nic nie jest zapisywane, wszystko wynika z postów i newsletterów powiązanych przez topicId,
+     więc zmiana terminu albo anulowanie od razu poprawia datę. state: used (opublikowany), plan (przed nami), late (termin minął, niepotwierdzony).
+     Data użycia: planowana, a gdy post wyszedł wcześniej, rzeczywista. Zwraca Map: topicId → użycia od najnowszego. */
+  function topicIndex() {
+    const m = new Map(); const t = D.today(); const add = (id, u) => { if (!m.has(id)) m.set(id, []); m.get(id).push(u); };
+    const real = (d, at) => { const x = at ? D.dayOf(at) : ""; return x && (!d || x < d) ? x : d; };
+    const st = (done, d) => (done ? "used" : d < t ? "late" : "plan");
+    const posts = new Map(R().list("posts", (p) => !!p.topicId).map((p) => [p.id, p]));
+    R().list("versions", (v) => posts.has(v.postId) && v.status !== "anulowany" && !!v.date).forEach((v) => { const pub = v.status === "opublikowany";
+      add(posts.get(v.postId).topicId, { kind: "post", id: v.id, postId: v.postId, channelId: v.channelId, date: pub ? real(v.date, v.publishedAt) : v.date, state: st(pub, v.date), route: `post/${v.postId}?v=${v.id}`, title: posts.get(v.postId).title }); });
+    R().list("newsletters", (n) => !!n.topicId && n.status !== "anulowany" && !!n.date).forEach((n) => { const s = n.status === "wyslany";
+      add(n.topicId, { kind: "newsletter", id: n.id, channelId: "", date: s ? real(n.date, n.sentAt) : n.date, state: st(s, n.date), route: `newsletter/plan?nl=${n.id}`, title: n.title }); });
+    m.forEach((l) => l.sort((a, b) => b.date.localeCompare(a.date))); return m;
+  }
+  const topicUses = (id) => (id && topicIndex().get(id)) || [];
+  const daysApart = (a, b) => Math.round((D.toUTC(a) - D.toUTC(b)) / 86400000);
+  /* Najbliższe użycie tematu na jednym z kanałów w odstępie krótszym niż topicRepeatDays od daty (w obie strony). skipPost: post, którego dotyczy pytanie. */
+  function topicRepeat(uses, channelIds, date, skipPost = "") {
+    return uses.filter((u) => u.kind === "post" && u.postId !== skipPost && channelIds.includes(u.channelId) && Math.abs(daysApart(date, u.date)) <= CT.config.topicRepeatDays)
+      .sort((a, b) => Math.abs(daysApart(date, a.date)) - Math.abs(daysApart(date, b.date)))[0] || null;
   }
 
   /* Gotowość wersji: temat jest zawsze (tytuł posta), treść = niepusty tekst, grafika = hasGfx().
@@ -184,9 +226,9 @@ CT.rules = (() => {
   /* Zamknięte od dnia a do dnia b: własne zadania, opublikowane posty (jeden post liczy się raz) i wysłane newslettery. */
   function closedIn(a, b) {
     const hit = (d) => !!d && d >= a && d <= b; const posts = new Map();
-    R().list("versions", (v) => inFilter(v) && v.status === "opublikowany" && hit(D.dayOf(v.publishedAt))).forEach((v) => { if (!posts.has(v.postId)) posts.set(v.postId, v); });
+    const vs = R().list("versions", (v) => inFilter(v) && v.status === "opublikowany" && hit(D.dayOf(v.publishedAt))); vs.forEach((v) => { if (!posts.has(v.postId)) posts.set(v.postId, v); });
     const tasks = R().myTasks((t) => hit(taskDoneDay(t))); const newsletters = R().list("newsletters", (n) => n.status === "wyslany" && hit(D.dayOf(n.sentAt)));
-    return { tasks, posts: [...posts.values()], newsletters, n: tasks.length + posts.size + newsletters.length };
+    return { tasks, posts: [...posts.values()], versions: vs.length, newsletters, n: tasks.length + posts.size + newsletters.length };
   }
   /* Własne otwarte zadania tygodnia: plan pracy albo termin w tygodniu; w bieżącym tygodniu także zaległe. */
   function weekTasks(a) {
@@ -195,7 +237,8 @@ CT.rules = (() => {
     return R().myTasks(taskOpen).filter((k) => planHit(k, a, b) || planSubs(k.subtasks, a, b).length || (due(k) && due(k) <= b && (due(k) >= a || cur)))
       .sort((x, y) => (due(y) && due(y) < t ? 1 : 0) - (due(x) && due(x) < t ? 1 : 0) || (y.hard ? 1 : 0) - (x.hard ? 1 : 0) || pr(x) - pr(y) || (due(x) || "9").localeCompare(due(y) || "9"));
   }
-  /* Paski mapy tygodnia (poniedziałek a): { mine, posts, people, queue }. Pasek: from, to (przycięte do tygodnia), due = termin zakończenia. */
+  /* Paski tygodnia (poniedziałek a): { mine, posts, pubs, people, queue }. Pasek: from, to (przycięte do tygodnia), due = termin zakończenia.
+     posts = jeden wiersz na post (Mój dzień), pubs = jedna publikacja na kanał (Mapa tygodnia, liczona jak w Harmonogramie). */
   function weekLanes(a) {
     const b = D.addDays(a, 6); const t = D.today(); const cut = (f, e) => ({ from: f < a ? a : f, to: e > b ? b : e });
     const mine = [];
@@ -213,6 +256,9 @@ CT.rules = (() => {
       posts.set(key, { id: v.id, route: `post/${v.postId}?v=${v.id}`, title: R().postTitle(v), from: v.date, to: v.date, time: v.time || "", assetId: (v.assetIds || [])[0], where: [R().chName(v.channelId)], done, miss });
     });
     const news = R().list("newsletters", (n) => n.date && n.date >= a && n.date <= b && n.status !== "anulowany").map((n) => ({ id: n.id, route: `newsletter/plan?nl=${n.id}`, title: `Newsletter: ${n.title}`, from: n.date, to: n.date, time: "", where: [], done: n.status === "wyslany", miss: [], nl: true }));
+    const pubs = publications(a, b).map((p) => { const v = p.rec; const nl = p.kind === "newsletter"; const ch = nl ? null : R().get("channels", v.channelId);
+      return { id: p.id, route: nl ? `newsletter/plan?nl=${p.id}` : `post/${v.postId}?v=${p.id}`, title: nl ? v.title : R().postTitle(v), from: p.date, to: p.date, time: p.time, assetId: nl ? "" : (v.assetIds || [])[0],
+        where: [nl ? "Newsletter" : ch.name], platform: nl ? "newsletter" : ch.platform, done: p.state === "pub", miss: p.state === "pub" ? [] : nl ? (v.status === "gotowy" ? [] : ["w przygotowaniu"]) : issues(v), nl }; });
     const people = R().list("team", (m) => m.active !== false).sort((x, y) => (x.order || 0) - (y.order || 0)).map((m) => {
       const bars = [];
       R().teamTasks((k) => teamOpen(k) && k.assigneeId === m.id).forEach((k) => {
@@ -223,15 +269,16 @@ CT.rules = (() => {
       });
       return { id: m.id, name: m.name, cap: capOf(m.id), bars, hours: [0, 1, 2, 3, 4, 5, 6].map((i) => dayLoad(m.id, D.addDays(a, i))) };
     });
-    return { mine, posts: [...posts.values(), ...news].sort((x, y) => x.from.localeCompare(y.from) || x.time.localeCompare(y.time)), people, queue: R().teamTasks((k) => teamOpen(k) && unassigned(k)) };
+    return { mine, pubs, posts: [...posts.values(), ...news].sort((x, y) => x.from.localeCompare(y.from) || x.time.localeCompare(y.time)), people, queue: R().teamTasks((k) => teamOpen(k) && unassigned(k)) };
   }
-  /* Postęp tygodnia: zamknięte i otwarte sprawy własne (zadania, posty, newslettery). Zespół ma osobne rozliczenie. */
+  /* Postęp tygodnia: zamknięte i otwarte sprawy własne (zadania, publikacje). Zespół ma osobne rozliczenie.
+     posts = publikacje tego tygodnia, które jeszcze nie wyszły. Zaległe z wcześniejszych tygodni wchodzą do total i late. */
   function weekProgress(a) {
-    const b = D.addDays(a, 6); const t = D.today(); const cur = t >= a && t <= b; const hit = (d) => !!d && d <= b && (d >= a || cur);
-    const vs = R().list("versions", (v) => inFilter(v) && !FINAL.includes(v.status) && hit(v.date)); const uniq = (l) => new Set(l.map((v) => v.postId)).size;
-    const tasks = weekTasks(a); const posts = uniq(vs); const nl = R().list("newsletters", (n) => hit(n.date) && !["wyslany", "anulowany"].includes(n.status)); const done = closedIn(a, b).n;
-    return { done, total: done + tasks.length + posts + nl.length, posts,
-      late: tasks.filter((k) => taskActive(k) && taskDue(k) && taskDue(k) < t).length + uniq(vs.filter((v) => v.date < t)) + nl.filter((n) => n.date < t).length };
+    const b = D.addDays(a, 6); const t = D.today(); const cur = t >= a && t <= b;
+    const open = publications(cur ? "0000-00-00" : a, b).filter((p) => p.state !== "pub"); const tasks = weekTasks(a);
+    const c = closedIn(a, b); const done = c.tasks.length + c.versions + c.newsletters.length;
+    return { done, total: done + tasks.length + open.length, posts: open.filter((p) => p.date >= a).length,
+      late: tasks.filter((k) => taskActive(k) && taskDue(k) && taskDue(k) < t).length + open.filter((p) => p.state === "late").length };
   }
   /* Ekran „Mój dzień”: jedna lista spraw z zadań, postów, newsletterów i Team. Tylko odczyt, nic nie jest zapisywane.
      late = termin minął; today = termin dziś albo praca zaplanowana na dziś; team = to, co czeka na decyzję użytkowniczki;
@@ -293,34 +340,34 @@ CT.rules = (() => {
     res.team.sort((a, b) => a.rank - b.rank || (a.date || "9").localeCompare(b.date || "9"));
     return res;
   }
-  /* Dni postów z rytmu kanału, w których od dziś do końca tygodnia nic nie zaplanowano: [{ channel, day }].
+  /* Minimum postów w tygodniu ws dla aktywnych kanałów (z filtrem kanału): [{ channel, have, need, lack }]. Post z brakami się liczy;
+     stories, newslettery i anulowane nie. */
+  function weekMin(ws) {
+    const cf = channelFilter(); const we = D.addDays(ws, 6);
+    return R().list("channels", (c) => c.active !== false && (!cf || c.id === cf) && Number((c.rhythm || {}).perWeek) > 0).sort((a, b) => (a.order || 0) - (b.order || 0)).map((channel) => {
+      const need = Number(channel.rhythm.perWeek); const have = R().list("versions", (v) => v.channelId === channel.id && v.date >= ws && v.date <= we && v.status !== "anulowany" && isFeed(v)).length;
+      return { channel, have, need, lack: Math.max(0, need - have) };
+    });
+  }
+  /* O brakach przypominamy w bieżącym i dwóch kolejnych tygodniach. Przeszłych nie wypominamy. */
+  const minWarnWeek = (ws) => { const a = D.weekStart(D.today()); return ws >= a && ws <= D.addDays(a, 7 * CT.config.weeklyMinWeeks); };
+
+  /* Stałe dni postów (gdy są włączone), w których od dziś do końca tygodnia nic nie zaplanowano: [{ channel, day }].
      Kanał, który ma już tyle postów, ile zakłada rytm na tydzień, nie zgłasza luki (posty mogą wypaść w inne dni). */
   function feedGaps(ws) {
     const t = D.today(); const cf = channelFilter(); const out = [];
     for (const ch of R().list("channels", (c) => c.active !== false && (!cf || c.id === cf)).sort((a, b) => (a.order || 0) - (b.order || 0))) {
       const r = ch.rhythm || {}; const vs = R().list("versions", (v) => v.channelId === ch.id && v.date >= ws && v.date <= D.addDays(ws, 6) && v.status !== "anulowany" && isFeed(v));
       if (r.perWeek && vs.length >= r.perWeek) continue;
-      (r.feedDays || []).forEach((dw) => { const day = D.addDays(ws, (dw + 6) % 7); if (day >= t && !vs.some((v) => v.date === day)) out.push({ channel: ch, day }); });
+      fixedDays(ch).forEach((dw) => { const day = D.addDays(ws, (dw + 6) % 7); if (day >= t && !vs.some((v) => v.date === day)) out.push({ channel: ch, day }); });
     }
     return out;
   }
+  /* Braki w planie tygodnia, po jednej pozycji: brak w stałym dniu, a w kanałach bez stałych dni brak do minimum. */
   function rhythmGaps(ws) {
-    const t = D.today(); const we = D.addDays(ws, 6); const out = [];
-    const cf = channelFilter();
-    for (const ch of R().list("channels", (c) => c.active !== false && (!cf || c.id === cf))) {
-      const r = ch.rhythm || {};
-      const vs = R().list("versions", (v) => v.channelId === ch.id && v.status !== "anulowany" && v.date >= ws && v.date <= we);
-      (r.feedDays || []).forEach((dw) => {
-        const day = D.addDays(ws, (dw + 6) % 7);
-        if (day < t) return;
-        if (!vs.some((v) => v.date === day && isFeed(v))) out.push({ title: ch.name, sub: `Brak posta ${dw === 2 ? "we" : "w"} ${D.DOW_ACC[dw]}, ${D.fmtDay(day)}`, route: "studio/harmonogram", channelId: ch.id });
-      });
-      if (r.perWeek) {
-        const n = vs.filter(isFeed).length;
-        if (n < r.perWeek) out.push({ title: ch.name, sub: `Zaplanowano ${n} z ${r.perWeek} postów w tym tygodniu`, route: "studio/harmonogram", channelId: ch.id });
-      }
-    }
-    return out;
+    const days = feedGaps(ws).map((g) => { const dw = D.dow(g.day); return { title: g.channel.name, sub: `Brak posta ${dw === 2 ? "we" : "w"} ${D.DOW_ACC[dw]}, ${D.fmtDay(g.day)}`, route: "studio/harmonogram", channelId: g.channel.id, date: g.day }; });
+    return days.concat(weekMin(ws).filter((m) => m.lack && !days.some((x) => x.channelId === m.channel.id))
+      .map((m) => ({ title: m.channel.name, sub: `W tym tygodniu ${m.have} z ${m.need} ${m.need === 1 ? "posta" : "postów"} (minimum)`, route: "studio/harmonogram", channelId: m.channel.id, date: D.addDays(ws, 6) })));
   }
   /* Dni, na które warto zaplanować temat: zgodne z rytmem kanału, w oknie od dziś na `span` dni, bez dni już zajętych.
      Stories liczą się osobno od postów w feedzie. Nic nie jest zapisywane. */
@@ -332,25 +379,34 @@ CT.rules = (() => {
       const day = D.addDays(t, i); const dw = D.dow(day);
       let ok;
       if (stories) ok = (r.storiesDays || []).includes(dw);
-      else ok = r.feedDays && r.feedDays.length ? r.feedDays.includes(dw) : !(r.noFeedWeekend && (dw === 0 || dw === 6));
+      else ok = fixedDays(ch).length ? fixedDays(ch).includes(dw) : !(r.noFeedWeekend && (dw === 0 || dw === 6));
       if (!ok) continue;
       if (vs.some((v) => v.date === day && (stories ? !isFeed(v) : isFeed(v)))) continue;
       out.push(day);
     }
     return out;
   }
-  /* Podpowiedzi na Dashboard: kanały z rytmem, w których plan na najbliższe 7 dni jest niepełny, oraz okazje bez postów. */
+  /* Podpowiadane dni w formularzu posta. Posty bez stałych dni: tylko wolne dni w tygodniach, w których brakuje do minimum. */
+  const byMin = (ch, stories) => !stories && !fixedDays(ch).length && Number(((ch || {}).rhythm || {}).perWeek) > 0;
+  function slotDays(channelId, stories) {
+    const ch = R().get("channels", channelId); const days = planDays(channelId, stories); if (!byMin(ch, stories)) return days;
+    const lack = {}; const short = (ws) => { if (!(ws in lack)) { const n = R().list("versions", (v) => v.channelId === channelId && v.date >= ws && v.date <= D.addDays(ws, 6) && v.status !== "anulowany" && isFeed(v)).length; lack[ws] = n < Number(ch.rhythm.perWeek); } return lack[ws]; };
+    return days.filter((d) => short(D.weekStart(d)));
+  }
+  const hasRhythm = (ch) => { const r = (ch && ch.rhythm) || {}; return !!(Number(r.perWeek) > 0 || fixedDays(ch).length || r.noFeedWeekend || (r.storiesDays && r.storiesDays.length)); };
+  /* Podpowiedzi na Dashboard: kanały poniżej minimum w tym albo następnym tygodniu, brak stories oraz okazje bez postów. */
   function planSuggestions() {
     const t = D.today(); const end = D.addDays(t, 6); const out = []; const cf = channelFilter();
     for (const ch of R().list("channels", (c) => c.active !== false && (!cf || c.id === cf)).sort((a, b) => (a.order || 0) - (b.order || 0))) {
       const r = ch.rhythm || {};
       const vs = R().list("versions", (v) => v.channelId === ch.id && v.status !== "anulowany" && v.date >= t && v.date <= end);
-      const nFeed = vs.filter(isFeed).length;
-      const want = (r.feedDays && r.feedDays.length) || r.perWeek || 0;
-      if (want && nFeed < want && planDays(ch.id, false, 7).length) {
-        out.push({ level: "urgent", channelId: ch.id, stories: false, title: `Zaplanuj harmonogram dla ${ch.name}`,
-          sub: nFeed ? `W najbliższych 7 dniach zaplanowano ${nFeed} z ${want} postów.` : "W najbliższych 7 dniach nie ma żadnego posta." });
-      } else if ((r.storiesDays || []).length && !vs.some((v) => !isFeed(v)) && planDays(ch.id, true, 7).length) {
+      const ws = D.weekStart(t); const free = planDays(ch.id, false); const inWeek = (a) => free.some((d) => d >= a && d <= D.addDays(a, 6));
+      const min = (a) => weekMin(a).find((m) => m.channel.id === ch.id && m.lack && inWeek(a)); const now = min(ws); const next = now ? null : min(D.addDays(ws, 7));
+      if (now || next) {
+        const m = now || next; out.push({ level: now ? "urgent" : "next", channelId: ch.id, stories: false, title: `Zaplanuj posty dla ${ch.name}`,
+          sub: `${now ? "W tym tygodniu" : "W następnym tygodniu"} ${m.have} z ${m.need} ${m.need === 1 ? "posta" : "postów"} (minimum).` });
+      }
+      if (!now && (r.storiesDays || []).length && !vs.some((v) => !isFeed(v)) && planDays(ch.id, true, 7).length) {
         out.push({ level: "week", channelId: ch.id, stories: true, title: `Zaplanuj stories dla ${ch.name}`, sub: "W najbliższych 7 dniach nie ma żadnych stories." });
       }
     }
@@ -361,7 +417,8 @@ CT.rules = (() => {
         if (!near) out.push({ level: "event", channelId: first.id, stories: false, date: e.date, title: `Okazja: ${e.title}`, sub: `${D.fmtDay(e.date)}. Nie ma jeszcze żadnego posta w pobliżu tej daty.` });
       }
     }
-    return out.slice(0, 3);
+    const RANK = { urgent: 0, week: 1, event: 2, next: 3 };
+    return out.sort((a, b) => RANK[a.level] - RANK[b.level]).slice(0, 3);
   }
   function needsAttention(v) {
     if (FINAL.includes(v.status)) return false;
@@ -473,5 +530,5 @@ CT.rules = (() => {
 
   return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamAttention,
     FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, relDay, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
-    dayAgenda, closedIn, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, hasGfx, planState, needsAttention, fileChecks, engagement };
+    topicIndex, topicUses, topicRepeat, dayAgenda, closedIn, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, fixedDays, weekMin, minWarnWeek, byMin, slotDays, hasRhythm, hasGfx, planState, nlState, publications, needsAttention, fileChecks, engagement };
 })();

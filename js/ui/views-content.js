@@ -36,6 +36,7 @@
     const chId = (preset.channelId && channels.some((c) => c.id === preset.channelId) ? preset.channelId : cf && channels.some((c) => c.id === cf) ? cf : channels[0].id);
     const feedFormats = C.postFormats.filter((f) => f !== "Stories");
     const topics = R().list("topics", (t) => (t.targets || ["social"]).includes("social") && t.status !== "wykorzystany");
+    const ix = RL().topicIndex(); let saveTouched = false;
     const opts = (arr, sel) => arr.map(([v, l]) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(l)}</option>`).join("");
     const dowShort = (d) => D.DOW_FULL[D.dow(d)];
     U.dialog(`<form class="dform ptform" novalidate>
@@ -43,8 +44,9 @@
       <p class="muted">Wpisz same tematy: treść i grafikę dodasz później. Aplikacja przypomni o uzupełnieniu, gdy termin się zbliży (Ustawienia › Powiadomienia i briefing).</p>
       <div class="fgrid"><div class="field"><label>Kanał</label><select data-pt="channel">${opts(channels.map((c) => [c.id, c.name]), chId)}</select></div>
         <div class="field"><label>Format</label><select data-pt="format">${opts([...feedFormats, "Stories"].map((f) => [f, f]), preset.stories ? "Stories" : "Post")}</select></div></div>
-      <datalist id="pt-topics">${topics.map((t) => `<option value="${esc(t.title)}"></option>`).join("")}</datalist>
+      <datalist id="pt-topics">${topics.map((t) => { const s = U.useShort(ix.get(t.id) || []); return `<option value="${esc(t.title)}"${s ? ` label="${esc(`${t.title} (${s})`)}"` : ""}></option>`; }).join("")}</datalist>
       <div class="pt-rows" data-pt="rows"></div>
+      <label class="check tpsave"><input type="checkbox" data-pt="save"${preset.stories ? "" : " checked"}> <span>Zapisz nowe tematy w Banku<small>Tematy, których jeszcze tam nie ma, wrócą na innym kanale albo w innym ujęciu.</small></span></label>
       <div class="dfoot"><span class="muted small" data-pt="count"></span><span class="grow"></span><button type="button" class="btn ghost" data-act="dlg-close">Anuluj</button><button type="submit" class="btn primary">Dodaj do harmonogramu</button></div>
     </form>`, { wide: true });
     const form = document.querySelector("#dlg form.ptform");
@@ -55,13 +57,19 @@
       const time = (ch.rhythm || {}).preferredTime || "";
       q("rows").innerHTML = days.length ? days.map((d) => `<div class="pt-row"><label class="pt-chk"><input type="checkbox" data-pt="chk"${stories && d <= D.addDays(D.today(), 6) ? " checked" : ""}><b>${esc(dowShort(d))}, ${esc(D.fmtDay(d))}</b></label>
           <input type="text" data-pt="topic" list="pt-topics" placeholder="${stories ? "Temat (opcjonalnie)" : "Temat posta"}" aria-label="Temat na ${esc(D.fmtDay(d))}" maxlength="140">
-          <input type="time" data-pt="time" value="${esc(time)}" aria-label="Godzina"><input type="hidden" data-pt="day" value="${d}"></div>`).join("")
+          <input type="time" data-pt="time" value="${esc(time)}" aria-label="Godzina"><input type="hidden" data-pt="day" value="${d}"><div class="pt-note" data-pt="note" aria-live="polite"></div></div>`).join("")
         : `<p class="muted">Na najbliższe 14 dni nie ma wolnych dni zgodnych z rytmem tego kanału. Zmień kanał albo format, albo dodaj post z poziomu kalendarza.</p>`;
       count();
     };
     const count = () => { const n = form.querySelectorAll('[data-pt="chk"]:checked').length; q("count").textContent = n ? `Wybrano: ${n}` : "Zaznacz dni albo wpisz temat"; };
-    form.addEventListener("change", (e) => { if (e.target.matches('[data-pt="channel"],[data-pt="format"]')) draw(); else count(); });
-    form.addEventListener("input", (e) => { if (e.target.matches('[data-pt="topic"]')) { const c = e.target.closest(".pt-row").querySelector('[data-pt="chk"]'); if (e.target.value.trim() && !c.checked) c.checked = true; else if (!e.target.value.trim() && q("format").value !== "Stories") c.checked = false; count(); } });
+    /* powtórka tematu na tym samym kanale: krótkie ostrzeżenie pod wierszem */
+    const note = (row) => { const t = R().topicByTitle(row.querySelector('[data-pt="topic"]').value); const u = t && RL().topicRepeat(ix.get(t.id) || [], [q("channel").value], row.querySelector('[data-pt="day"]').value); const html = U.repeatWarn(u); const box = row.querySelector('[data-pt="note"]'); if (box.innerHTML !== html) box.innerHTML = html; };
+    form.addEventListener("change", (e) => {
+      if (e.target.matches('[data-pt="save"]')) { saveTouched = true; return; }
+      if (e.target.matches('[data-pt="format"]') && !saveTouched) q("save").checked = e.target.value !== "Stories";
+      if (e.target.matches('[data-pt="channel"],[data-pt="format"]')) draw(); else count();
+    });
+    form.addEventListener("input", (e) => { if (e.target.matches('[data-pt="topic"]')) { note(e.target.closest(".pt-row")); const c = e.target.closest(".pt-row").querySelector('[data-pt="chk"]'); if (e.target.value.trim() && !c.checked) c.checked = true; else if (!e.target.value.trim() && q("format").value !== "Stories") c.checked = false; count(); } });
     draw();
     form.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -70,42 +78,53 @@
       if (!rows.length) { U.toast("Zaznacz co najmniej jeden dzień."); return; }
       const bad = rows.find((r) => !stories && !r.topic);
       if (bad) { U.toast(`Wpisz temat na ${D.fmtDay(bad.day)} albo odznacz ten dzień.`); bad.el.querySelector('[data-pt="topic"]').focus(); return; }
+      const save = q("save").checked; let added = 0;
       try {
         rows.forEach((r) => {
           const tp = topics.find((t) => t.title.toLowerCase() === r.topic.toLowerCase());
           const title = r.topic || `Stories, ${D.fmtDay(r.day)}`;
-          R().createPost({ title, brandId: (tp && tp.brandId) || ch.brandId, pillarId: tp ? tp.pillarId : "", goal: tp ? tp.goal || "" : "",
+          const made = R().createPost({ title, saveTopic: save && !!r.topic, brandId: (tp && tp.brandId) || ch.brandId, pillarId: tp ? tp.pillarId : "", goal: tp ? tp.goal || "" : "",
             concept: tp ? [tp.description, tp.hook].filter(Boolean).join("\n\nHook: ") : "", topicId: tp ? tp.id : "" }, [{ channelId: ch.id, format, date: r.day, time: r.time || undefined }]);
+          if (made.topicAdded) added += 1;
         });
       } catch (err) { if (err && err.stale) { U.toast(err.message); return; } throw err; }
       const first = rows.map((r) => r.day).sort()[0];
       U.closeDialog();
-      const s = U.state; s.channel = ch.id; s.calMode = "week"; s.calWeek = D.weekStart(first); s.calStatus = "";
-      U.toast(`Dodano ${rows.length} ${U.plural(rows.length, "temat", "tematy", "tematów")} do harmonogramu (${ch.name}). Szkice pokażą się jako „Sam temat”.`);
+      const s = U.state; s.channel = ch.id; s.calNl = false; s.calMode = "week"; s.calWeek = D.weekStart(first); s.calStatus = "";
+      U.toast(`Dodano ${rows.length} ${U.plural(rows.length, "temat", "tematy", "tematów")} do harmonogramu (${ch.name}). ${added ? `Nowe w Banku: ${added}.` : ""}`);
       CT.go("studio/harmonogram");
     });
   };
   CT.actions["plan-topics"] = (el) => CT.forms.planTopics({ channelId: el.dataset.ch || "", stories: el.dataset.stories === "1", date: el.dataset.date || "" });
   CT.views["studio/tematy"] = () => {
     const V = "tematy"; const f = (k) => U.filterVal(V, k);
-    const bf = RL().brandFilter();
+    const bf = RL().brandFilter(); const ix = RL().topicIndex(); const uses = (t) => ix.get(t.id) || []; const last = (t) => (uses(t)[0] || {}).date || "";
+    const chs = R().list("channels", (c) => c.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
+    /* Najdawniej używane: najpierw tematy bez użycia i planu, potem od najstarszej daty. */
+    const byNew = (a, b) => b.createdAt.localeCompare(a.createdAt); const SORT = { old: (a, b) => last(a).localeCompare(last(b)) || byNew(a, b), recent: (a, b) => last(b).localeCompare(last(a)) || byNew(a, b) };
+    /* Post bez aktywnej publikacji (same anulowane wersje) nie jest użyciem, ale powiązanie zostaje widoczne. */
+    const useCell = (t) => { const l = uses(t); const idle = (t.postIds || []).filter((id) => { const p = R().get("posts", id); return p && p.topicId === t.id && !l.some((u) => u.postId === id); });
+      const miss = l.length ? chs.filter((c) => !l.some((u) => u.channelId === c.id)).map((c) => c.name) : [];
+      return `${l.length ? U.useList(l) : idle.length ? "" : "<span class='muted'>jeszcze nie</span>"}${idle.map((id) => `<small class="muted tpidle"><a href="#/post/${id}" data-stop>${esc(U.nameOf("posts", id, "title"))}</a>, anulowany lub bez terminu</small>`).join("")}${miss.length ? `<small class="muted tpmiss">Nie było na: ${esc(miss.join(", "))}</small>` : ""}`; };
     const rows = R().list("topics", (t) => (t.targets || ["social"]).includes("social") && (!bf || !t.brandId || t.brandId === bf) && (!f("brand") || t.brandId === f("brand")) && (!f("status") || t.status === f("status"))
       && (!f("priority") || t.priority === f("priority")) && (!f("pillar") || t.pillarId === f("pillar")) && U.match(f("q"), t.title, t.description, t.hook, t.notes))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return U.head("Bank tematów", "Pomysły do wykorzystania. Przeciągnij temat na dzień w Harmonogramie albo utwórz post z tematu: temat zostaje w banku z powiązaniem.", `<button class="btn primary" data-act="quick-topic">Dodaj temat</button>`)
-      + `<div class="filters">${U.filterSearch(V)}${bf ? "" : U.filterSelect(V, "brand", "Marka", U.opt.brands())}${U.filterSelect(V, "pillar", "Filar", U.opt.pillars())}${U.filterSelect(V, "status", "Status", C.topicStatuses)}${U.filterSelect(V, "priority", "Priorytet", C.priorities)}</div>`
-      + (rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Temat</th><th>Marka</th><th>Filar</th><th>Kanały</th><th>Priorytet</th><th>Status</th><th>Posty</th><th></th></tr></thead><tbody>
+      .sort(SORT[f("sort")] || byNew);
+    return U.head("Bank tematów", "Pomysły do wykorzystania. Utwórz post z tematu albo rozplanuj kilka naraz w Harmonogramie (Więcej › Zaplanuj tematy): temat zostaje w banku z powiązaniem.", `<button class="btn primary" data-act="quick-topic">Dodaj temat</button>`)
+      + `<div class="filters">${U.filterSearch(V)}${bf ? "" : U.filterSelect(V, "brand", "Marka", U.opt.brands())}${U.filterSelect(V, "pillar", "Filar", U.opt.pillars())}${U.filterSelect(V, "status", "Status", C.topicStatuses)}${U.filterSelect(V, "priority", "Priorytet", C.priorities)}${U.filterSelect(V, "sort", "Kolejność", [["old", "Najdawniej używane"], ["recent", "Ostatnio używane"]], "Ostatnio dodane")}</div>`
+      + (rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Temat</th><th>Marka</th><th>Filar</th><th>Kanały</th><th>Priorytet</th><th>Status</th><th>Użycie</th><th></th></tr></thead><tbody>
         ${rows.map((t) => `<tr class="click" data-act="topic-edit" data-id="${t.id}"><td><b>${esc(t.title)}</b>${t.hook ? `<br><small class="muted">${esc(t.hook)}</small>` : ""}</td><td>${esc(U.nameOf("brands", t.brandId))}</td><td>${esc(U.nameOf("pillars", t.pillarId))}</td>
           <td class="small">${(t.channelIds || []).map((id) => esc(R().chName(id))).join(", ")}</td><td>${esc(U.label(C.priorities, t.priority))}</td><td>${esc(U.label(C.topicStatuses, t.status))}</td>
-          <td>${(t.postIds || []).filter((id) => R().get("posts", id)).map((id) => `<a href="#/post/${id}" data-stop>${esc(U.nameOf("posts", id, "title"))}</a>`).join("<br>") || "<span class='muted'>brak</span>"}</td>
-          <td><button class="btn small" data-act="topic-post" data-id="${t.id}">Utwórz post</button></td></tr>`).join("")}
+          <td class="tpcell">${useCell(t)}</td>
+          <td><button class="btn small" data-act="topic-post" data-id="${t.id}">${uses(t).length ? "Użyj ponownie" : "Utwórz post"}</button></td></tr>`).join("")}
       </tbody></table></div>` : U.empty("Brak tematów spełniających filtry.", `<button class="btn primary" data-act="quick-topic">Dodaj temat</button>`));
   };
   CT.actions["topic-edit"] = (el) => CT.forms.topic(R().get("topics", el.dataset.id));
   CT.actions["topic-post"] = (el, e) => {
     e.stopPropagation();
     const t = R().get("topics", el.dataset.id);
-    U.state.newPostPrefill = { title: t.title, brandId: t.brandId, pillarId: t.pillarId, goal: t.goal, concept: [t.description, t.hook ? "Hook: " + t.hook : ""].filter(Boolean).join("\n\n"), topicId: t.id, channelIds: (t.channelIds || []).slice() };
+    /* Ponowne użycie: bez starego opisu i bez kanałów, na których temat już był. */
+    const uses = RL().topicUses(t.id); const been = new Set(uses.map((u) => u.channelId));
+    U.state.newPostPrefill = { title: t.title, brandId: t.brandId, pillarId: t.pillarId, goal: t.goal, concept: uses.length ? "" : [t.description, t.hook ? "Hook: " + t.hook : ""].filter(Boolean).join("\n\n"), topicId: t.id, channelIds: (t.channelIds || []).filter((id) => !been.has(id)) };
     CT.go("post/new");
   };
 

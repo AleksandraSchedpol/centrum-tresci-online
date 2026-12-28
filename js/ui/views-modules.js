@@ -514,16 +514,16 @@
     { k: "color", label: "Kolor", type: "color" }, { k: "order", label: "Kolejność w panelu", type: "number" }, { k: "active", label: "Kanał aktywny", type: "checkbox", hint: "Nieaktywny kanał zostaje w panelu z dopiskiem „do decyzji”." },
     { k: "note", label: "Notatka o kanale", wide: true },
     { section: "Rytm publikacji" },
-    { k: "perWeek", label: "Postów tygodniowo (cel)", type: "number", min: 0 }, { k: "preferredTime", label: "Preferowana godzina", type: "time" },
-    { k: "feedDays", label: "Dni postów", type: "days" }, { k: "storiesDays", label: "Dni stories", type: "days" },
+    { k: "perWeek", label: "Minimum postów w tygodniu", type: "number", min: 0, step: 1, hint: "Stories i newslettery się nie liczą. Puste pole: bez minimum." }, { k: "preferredTime", label: "Preferowana godzina", type: "time" },
+    { k: "feedDaysOn", label: "Pilnuj stałych dni postów", type: "checkbox", hint: "Wyłączone: liczy się samo minimum, a zaznaczone dni czekają w ustawieniach." }, { k: "feedDays", label: "Stałe dni postów", type: "days" }, { k: "storiesDays", label: "Dni stories", type: "days" },
     { k: "noFeedWeekend", label: "W weekend tylko stories", type: "checkbox" }, { k: "storiesPerDay", label: "Maks. stories dziennie", type: "number", min: 0 },
   ];
-  const RH = ["perWeek", "preferredTime", "feedDays", "storiesDays", "noFeedWeekend", "storiesPerDay"];
+  const RH = ["perWeek", "preferredTime", "feedDaysOn", "feedDays", "storiesDays", "noFeedWeekend", "storiesPerDay"];
   const flatCh = (c) => ({ ...c, ...(c.rhythm || {}) });
-  const packCh = (v) => { const out = { ...v, rhythm: {} }; RH.forEach((k) => { out.rhythm[k] = v[k]; delete out[k]; }); return out; };
-  CT.views["ustawienia/kanaly"] = () => U.head("Kanały i rytm publikacji", "Profile w panelu po prawej. Rytm publikacji zasila ostrzeżenia w Harmonogramie i luki na Dashboardzie: alerty informują, niczego nie blokują.", `<button class="btn primary" data-act="ch-new">Dodaj kanał</button>`)
+  const packCh = (v) => { const out = { ...v, rhythm: {} }; v.perWeek = Math.max(0, Math.round(Number(v.perWeek) || 0)) || null; RH.forEach((k) => { out.rhythm[k] = v[k]; delete out[k]; }); return out; };
+  CT.views["ustawienia/kanaly"] = () => U.head("Kanały i rytm publikacji", "Profile w panelu po prawej. Minimum postów w tygodniu widać w Harmonogramie. Ostrzeżenia tylko informują, niczego nie blokują.", `<button class="btn primary" data-act="ch-new">Dodaj kanał</button>`)
     + `<div class="tblwrap"><table class="tbl"><thead><tr><th>Kanał</th><th>Marka</th><th>Platforma</th><th>Rytm</th><th>Status</th></tr></thead><tbody>${R().list("channels").sort((a, b) => (a.order || 0) - (b.order || 0)).map((c) => { const r = c.rhythm || {};
-      const rh = [r.perWeek ? `${r.perWeek} posty/tydz.` : "", (r.feedDays || []).length ? "posty: " + r.feedDays.map((d) => D.DOWS[(d + 6) % 7]).join(", ") : "", (r.storiesDays || []).length ? "stories: " + r.storiesDays.map((d) => D.DOWS[(d + 6) % 7]).join(", ") : "", r.noFeedWeekend ? "weekend tylko stories" : "", r.storiesPerDay ? `maks. ${r.storiesPerDay} stories/dzień` : ""].filter(Boolean).join("; ");
+      const rh = [r.perWeek ? `minimum ${r.perWeek} ${U.plural(r.perWeek, "post", "posty", "postów")} w tygodniu` : "", RL().fixedDays(c).length ? "stałe dni: " + r.feedDays.map((d) => D.DOWS[(d + 6) % 7]).join(", ") : "", (r.storiesDays || []).length ? "stories: " + r.storiesDays.map((d) => D.DOWS[(d + 6) % 7]).join(", ") : "", r.noFeedWeekend ? "weekend tylko stories" : "", r.storiesPerDay ? `maks. ${r.storiesPerDay} stories/dzień` : ""].filter(Boolean).join("; ");
       return `<tr class="click" data-act="ch-edit" data-id="${c.id}"><td>${U.mono(c, "sm")} <b>${esc(c.name)}</b></td><td>${esc(U.nameOf("brands", c.brandId))}</td><td>${esc(CT.config.platforms[c.platform] ? CT.config.platforms[c.platform].label : c.platform)}</td><td class="small">${esc(rh || "nie ustawiono")}</td><td>${c.active === false ? "Do decyzji" : "Aktywny"}</td></tr>`; }).join("")}</tbody></table></div>`;
   CT.actions["ch-new"] = () => U.openForm({ title: "Nowy kanał", fields: CHANNEL_FIELDS, values: { active: true, color: "#7A2040", platform: "facebook", order: R().list("channels").length + 1, feedDays: [], storiesDays: [] },
     onSave: (v) => { R().add("channels", packCh(v), "ch"); U.toast("Dodano kanał."); } });

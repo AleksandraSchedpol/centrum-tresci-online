@@ -70,7 +70,7 @@
           <button role="menuitem" data-act="tm-new">Zadanie dla zespołu<small>przydzielisz teraz albo później</small></button>
           <button role="menuitem" data-act="quick-post">Post<small>karta posta z wersjami na kanały</small></button>
           <button role="menuitem" data-act="quick-topic">Temat<small>do Banku tematów</small></button></div></div>
-      <span class="filterpill" title="Filtr z paska bocznego">${cf ? esc(R().chName(cf)) : "Wszystkie kanały"}</span>
+      <span class="filterpill" title="Filtr z paska bocznego">${cf ? esc(R().chName(cf)) : nlOn(cur) ? "Newsletter" : "Wszystkie kanały"}</span>
       <a class="bell" href="#/workspace/powiadomienia" aria-label="Powiadomienia: ${notif} nieprzeczytanych" title="Powiadomienia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>${notif ? `<span class="cnt hot">${notif}</span>` : ""}</a>
       <div class="acct"><button class="avatar" data-act="menu-toggle" aria-haspopup="menu" aria-expanded="false" aria-label="Konto" title="Konto">${esc(who.trim().charAt(0).toUpperCase())}</button>
         <div class="acctmenu" role="menu" hidden><div class="who">${esc(who)}</div>
@@ -142,6 +142,8 @@
     const g = CT.config.nav.find((n) => n.id === cur.group);
     document.getElementById("subtabs").innerHTML = `<div class="tabs">${g.tabs.map(([id, l]) => `<a class="tab${id === cur.tab ? " on" : ""}" href="#/${g.id}/${id}"${id === cur.tab ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join("")}</div>`;
   }
+  /* Newsletter wybrany w Harmonogramie: nie jest kanałem, więc w lewym pasku nic nie jest zaznaczone. */
+  const nlOn = (cur) => cur.key === "studio/harmonogram" && U.state.calNl;
   function renderRail(cur) {
     const s = R().settings(); const cf = U.state.channel;
     const chs = R().list("channels").sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -160,7 +162,7 @@
       <nav aria-label="Moduły">${NAV_LAYOUT.main.map(gitem).join("")}
       <div class="rhead">Zasoby</div>${NAV_LAYOUT.res.map(gitem).join("")}</nav>
       <div class="rsep"></div><div class="rhead">Kanały (filtr)</div>
-      ${item('data-act="set-channel" data-id="all"', svg('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M3.5 9.5h17M8 3v3M16 3v3"/>'), "Wszystkie kanały", cf === "all")}
+      ${item('data-act="set-channel" data-id="all"', svg('<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M3.5 9.5h17M8 3v3M16 3v3"/>'), "Wszystkie kanały", cf === "all" && !nlOn(cur))}
       ${chs.map((c) => item(`data-act="set-channel" data-id="${c.id}"`, `<span class="ricon">${U.mono(c)}</span>`, c.name + (c.active === false ? " (do decyzji)" : ""), cf === c.id, att(c) || "", c.active === false ? "pending" : "")).join("")}
       <span class="grow"></span>
       ${!RL().approval() ? "" : `<div class="rrole"><span class="rhead">Widok roli (demo)</span><div class="segs">${Object.keys(CT.config.roles).map((r) => `<button class="seg${s.role === r ? " on" : ""}" data-act="set-role" data-role="${r}" title="${esc(R().userLabel(r))}">${r === "smm" ? "SMM" : "Przełożony"}</button>`).join("")}</div></div>`}
@@ -218,7 +220,7 @@
   };
 
   /* --- akcje panelu --- */
-  CT.actions["set-channel"] = (el) => { U.state.channel = el.dataset.id; U.state.railOpen = false; CT.render(); };
+  CT.actions["set-channel"] = (el) => { U.state.channel = el.dataset.id; U.state.calNl = false; U.state.railOpen = false; CT.render(); };
   CT.actions["set-role"] = (el) => { R().setSettings({ role: el.dataset.role }); U.toast(`Widok roli: ${R().userLabel(el.dataset.role)} (demonstracja, bez logowania).`); };
   CT.actions["rail-collapse"] = () => R().setSettings({ railCollapsed: !R().settings().railCollapsed });
   CT.actions["rail-open"] = () => { U.state.railOpen = true; CT.render(); };
@@ -226,7 +228,7 @@
   CT.actions["go"] = (el) => { U.state.railOpen = false; CT.go(el.dataset.route); };
   /* menu w pasku górnym („+ Dodaj” i konto): otwierane bez przerysowania, zamykane kliknięciem poza nim, wyborem albo Esc */
   const menuBtn = (m) => m.parentElement.querySelector('[data-act="menu-toggle"]');
-  const openMenu = () => document.querySelector("#topbar .acctmenu:not([hidden])");
+  const openMenu = () => document.querySelector(".acctmenu:not([hidden])");
   const closeMenu = (m) => { m.hidden = true; menuBtn(m).setAttribute("aria-expanded", "false"); };
   CT.actions["menu-toggle"] = (el) => {
     const m = el.parentElement.querySelector(".acctmenu"); const cur = openMenu(); if (cur) closeMenu(cur); if (!m || cur === m) return;

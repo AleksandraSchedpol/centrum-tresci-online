@@ -84,7 +84,15 @@
      Wybory (kanał, format, filar, kampania) przerysowują widok. Wersje kanałowe powstają dopiero po „Zapisz szkic” albo „Zaplanuj”. */
   let NP = null;
   const npDefaults = () => ({ title: "", brandId: "", pillarId: "", goal: "", topicId: "", concept: "", occasion: "", channelIds: [], active: "", byCh: {},
-    assetIds: [], gfxReady: false, date: D.today(), time: "", ads: false, campaignId: "" });
+    assetIds: [], gfxReady: false, date: D.today(), time: "", ads: false, campaignId: "", saveTopic: null /* null = domyślnie: tak, oprócz samych stories */ });
+  const npSaveTopic = () => (NP.saveTopic === null || NP.saveTopic === undefined ? !NP.channelIds.length || NP.channelIds.some((id) => (NP.byCh[id] || {}).format !== "Stories") : NP.saveTopic);
+  /* Temat, z którym połączy się post: wybrany z listy albo znaleziony w Banku po tytule. */
+  const npTopic = () => (NP.topicId ? R().get("topics", NP.topicId) : npSaveTopic() ? R().topicByTitle(NP.title) : null);
+  function npUseHtml() {
+    const t = npTopic(); const uses = t ? RL().topicUses(t.id) : [];
+    const same = t && !NP.topicId ? `<p class="muted small">Temat „${esc(t.title)}” jest już w Banku. Post połączy się z nim, bez duplikatu.</p>` : "";
+    return `${same}${uses.length ? `<div class="tpprev"><b>Ten temat już był</b>${U.useList(uses)}</div>${U.repeatWarn(RL().topicRepeat(uses, NP.channelIds, NP.date || D.today()))}` : ""}`;
+  }
   const npChannels = () => R().list("channels", (c) => c.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
   const npFormats = (ch) => (CT.config.formatsByPlatform || {})[ch && ch.platform] || CT.config.postFormats;
   const npLimit = (ch) => (CT.config.charLimits || {})[ch && ch.platform] || 0;
@@ -119,7 +127,7 @@
   const npPill = (label, on, act, id, extra = "") => `<button type="button" class="pill${on ? " on" : ""}" aria-pressed="${on}" data-act="${act}" data-id="${esc(id)}" ${extra}>${label}</button>`;
   function npVersion() {
     const ch = R().get("channels", NP.active); const b = NP.byCh[NP.active] || {};
-    return { ch, v: { format: b.format || "Post", text: b.text || "", hashtags: b.hashtags || "", link: b.link || "", assetIds: NP.assetIds, date: NP.date, time: NP.time } };
+    return { ch, v: { format: b.format || "Post", text: b.text || "", hashtags: b.hashtags || "", link: b.link || "", assetIds: NP.assetIds, gfxReady: NP.gfxReady, date: NP.date, time: NP.time } };
   }
   /* Lista gotowości: kind = wymagane / zalecane / opcjonalne / do zaplanowania. mark: ok, no, pend. */
   function npChecks() {
@@ -140,6 +148,7 @@
   function npLive() {
     const pv = document.getElementById("np-pv"); if (pv) { pv.innerHTML = npPreviewHtml(); U.hydrate(pv); }
     const ck = document.getElementById("np-checks"); if (ck) ck.innerHTML = npChecksHtml();
+    const us = document.getElementById("np-use"); if (us) us.innerHTML = npUseHtml();
     const cnt = document.getElementById("np-count"); const { ch, v } = npVersion();
     if (cnt) { const lim = npLimit(ch); const n = v.text.length; cnt.textContent = lim ? `${n.toLocaleString("pl-PL")} / ${lim.toLocaleString("pl-PL")}` : String(n); cnt.classList.toggle("over", !!lim && n > lim); }
   }
@@ -150,6 +159,7 @@
     const chs = npChannels(); const pillars = R().list("pillars");
     const goals = ["Zasięg", "Zapisy", "Ruch na stronie", "Wizerunek"];
     const topics = R().list("topics", (t) => t.id === NP.topicId || (t.status !== "wykorzystany" && (!t.targets || !t.targets.length || t.targets.includes("social"))));
+    const reuse = !!NP.topicId && RL().topicUses(NP.topicId).length > 0;
     const camps = R().list("campaigns");
     const { ch: ach } = npVersion(); const b = NP.byCh[NP.active] || {};
     const sec = (n, title, right, body) => `<section class="card npsec"><div class="nph"><span class="npnum">${n}</span><h2>${esc(title)}</h2>${right ? `<small class="muted npr">${right}</small>` : ""}</div>${body}</section>`;
@@ -157,17 +167,20 @@
     const assets = NP.assetIds.map((id) => R().get("assets", id)).filter(Boolean);
     const lim = npLimit(ach); const n = (b.text || "").length;
     /* wolne miejsca w rytmie aktywnego kanału */
-    const r = (ach && ach.rhythm) || {}; const hasRhythm = (r.feedDays && r.feedDays.length) || r.noFeedWeekend || (r.storiesDays && r.storiesDays.length);
-    const slots = ach && hasRhythm ? RL().planDays(ach.id, b.format === "Stories").slice(0, 3) : [];
-    const gapBox = ach && hasRhythm ? `<div class="npgap"><span><b>Wolne miejsca w rytmie ${esc(ach.name)}:</b> ${slots.length ? slots.map((d) => `${D.DOW_FULL[D.dow(d)]} ${esc(D.fmtDay(d))}`).join(", ") : "w najbliższych 14 dniach nie ma wolnych dni zgodnych z rytmem."}</span>
+    const hasRhythm = RL().hasRhythm(ach);
+    const slots = ach && hasRhythm ? RL().slotDays(ach.id, b.format === "Stories").slice(0, 3) : [];
+    const byMin = RL().byMin(ach, b.format === "Stories");
+    const gapBox = ach && hasRhythm && (slots.length || !byMin) ? `<div class="npgap"><span><b>${byMin ? "Do minimum brakuje postów. Wolne dni:" : `Wolne miejsca w rytmie ${esc(ach.name)}:`}</b> ${slots.length ? slots.map((d) => `${D.DOW_FULL[D.dow(d)]} ${esc(D.fmtDay(d))}`).join(", ") : "w najbliższych 14 dniach nie ma wolnych dni zgodnych z rytmem."}</span>
       ${slots.map((d) => `<button type="button" class="btn small" data-act="np-slot" data-date="${d}">Wybierz ${esc(D.DOW_FULL[D.dow(d)])} ${esc(D.fmtDay(d))}</button>`).join("")}</div>` : "";
     const at = nd && nd.at ? new Date(nd.at).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" }) : "";
     const s1 = sec(1, "Pomysł", "", `<div class="field"><label for="np-title">Roboczy tytuł <span class="npreq">przed publikacją</span></label><input id="np-title" type="text" maxlength="160" value="${esc(NP.title)}"></div>
       <div class="nptwo"><div><p class="nplbl">Filar treści <span class="npreq">przed publikacją</span></p><div class="nppills">${pillars.length ? pillars.map((p) => npPill(esc(p.name), NP.pillarId === p.id, "np-pillar", p.id)).join("") : `<small class="muted">Brak filarów. Dodaj je w module Marka.</small>`}</div></div>
       <div><p class="nplbl">Cel posta <span class="npopt">opcjonalne</span></p><div class="nppills">${goals.map((g) => npPill(esc(g), NP.goal === g, "np-goal", g)).join("")}</div></div></div>
-      <div class="nptwo"><div class="field"><label for="np-topic">Temat z banku tematów <span class="npopt">opcjonalne</span></label><select id="np-topic"><option value="">Bez tematu z banku</option>${topics.map((t) => `<option value="${esc(t.id)}" ${NP.topicId === t.id ? "selected" : ""}>${esc(t.title)}</option>`).join("")}</select></div>
+      <div class="nptwo"><div class="field"><label for="np-topic">Temat z banku tematów <span class="npopt">opcjonalne</span></label><select id="np-topic"><option value="">Bez tematu z banku</option>${U.topicOptions(topics, NP.topicId)}</select>
+        ${NP.topicId ? "" : `<label class="check tpsave"><input type="checkbox" data-act-change="np-savetopic" ${npSaveTopic() ? "checked" : ""}> <span>Zapisz temat w Banku<small>Wróci na innym kanale albo w innym ujęciu. Zapisze się pod tytułem posta.</small></span></label>`}</div>
       <div class="field"><label for="np-occ">Okazja lub kampania <span class="npopt">opcjonalne</span></label><input id="np-occ" type="text" placeholder="Np. Mikołajki, 6 grudnia" value="${esc(NP.occasion)}"></div></div>
-      <div class="field"><label for="np-concept">Opis koncepcji <span class="npopt">opcjonalne</span></label><textarea id="np-concept" rows="2">${esc(NP.concept)}</textarea></div>`);
+      <div id="np-use" aria-live="polite">${npUseHtml()}</div>
+      <div class="field"><label for="np-concept">${reuse ? "Co tym razem inaczej?" : "Opis koncepcji"} <span class="npopt">opcjonalne</span></label><textarea id="np-concept" rows="2" ${reuse ? 'placeholder="Np. inny produkt, inne ujęcie, inna grupa odbiorców"' : ""}>${esc(NP.concept)}</textarea></div>`);
     const s2 = sec(2, "Kanały", `<span class="npreq">wymagany co najmniej jeden</span>`, `<div class="nppills">${chs.map((c) => `<button type="button" class="pill big${NP.channelIds.includes(c.id) ? " on" : ""}" aria-pressed="${NP.channelIds.includes(c.id)}" data-act="np-chan" data-id="${esc(c.id)}">${U.mono(c)}${esc(c.name)}</button>`).join("")}</div>
       <p class="muted small">Dla każdego zaznaczonego kanału powstanie osobna wersja. Wszystkie należą do jednego posta, więc archiwum i harmonogram widzą je razem.</p>`);
     const s3 = sec(3, "Treść", "", !ach ? `<p class="muted">Zaznacz kanał w sekcji 2, a tu pojawi się treść jego wersji.</p>` : `<div class="nppills" role="tablist" aria-label="Wersje kanałowe">${NP.channelIds.map((id) => { const c = R().get("channels", id); return `<button type="button" role="tab" class="pill${id === NP.active ? " on" : ""}" aria-selected="${id === NP.active}" data-act="np-tab" data-id="${esc(id)}">${esc(c.name)}</button>`; }).join("")}</div>
@@ -215,6 +228,7 @@
   CT.actions["np-camp"] = (el) => { NP.campaignId = NP.campaignId === el.dataset.id ? "" : el.dataset.id; npRerender(); };
   CT.actions["np-unlink"] = (el) => { NP.assetIds = NP.assetIds.filter((x) => x !== el.dataset.id); npRerender(); };
   const refocus = (act) => { const c = document.querySelector(`[data-act-change="${act}"]`); if (c) c.focus({ preventScroll: true }); };
+  CT.actions["np-savetopic"] = (el) => { NP.saveTopic = el.checked; npRerender(); refocus("np-savetopic"); };
   CT.actions["np-gfx"] = (el) => { NP.gfxReady = el.checked; npRerender(); refocus("np-gfx"); };
   CT.actions["np-pick"] = () => {
     const all = R().list("assets").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -251,15 +265,16 @@
     }
     const date = NP.date || D.today();
     const first = R().get("channels", NP.channelIds[0]);
-    const base = { title: NP.title.trim() || `Bez tytułu, ${D.fmtDay(date)}`, brandId: NP.brandId || (first && first.brandId) || "", pillarId: NP.pillarId, goal: NP.goal, concept: NP.concept.trim(), topicId: NP.topicId,
+    const base = { title: NP.title.trim() || `Bez tytułu, ${D.fmtDay(date)}`, brandId: NP.brandId || (first && first.brandId) || "", pillarId: NP.pillarId, goal: NP.goal, concept: NP.concept.trim(), topicId: NP.topicId, saveTopic: !!NP.title.trim() && npSaveTopic(),
       campaignId: NP.ads ? NP.campaignId : "", notes: NP.occasion.trim() ? `Okazja lub kampania: ${NP.occasion.trim()}` : "" };
     const vlist = NP.channelIds.map((channelId) => { const b = NP.byCh[channelId];
       return { channelId, format: b.format, text: b.text || "", hashtags: (b.hashtags || "").trim(), link: (b.link || "").trim(), assetIds: NP.assetIds, gfxReady: NP.gfxReady, date, time: NP.time || undefined }; });
-    const { post, versions } = R().createPost(base, vlist);
+    const { post, versions, topicAdded } = R().createPost(base, vlist);
+    const bank = topicAdded ? " Temat zapisany w Banku." : post.topicId && !base.topicId ? " Połączono z tematem z Banku." : "";
     if (plan) versions.forEach((v) => R().schedule(v.id));
     DR.del(NEW_KEY); U.state.newPostPrefill = null; U.state.newPostDate = null; NP = null;
     const tail = miss.length ? ` Do uzupełnienia: ${miss.join(", ")}.` : "";
-    U.toast((plan ? `Utworzono post i oznaczono jako zaplanowany: ${versions.length} ${U.plural(versions.length, "wersja", "wersje", "wersji")}.` : "Zapisano szkic posta.") + tail);
+    U.toast((plan ? `Utworzono post i oznaczono jako zaplanowany: ${versions.length} ${U.plural(versions.length, "wersja", "wersje", "wersji")}.` : "Zapisano szkic posta.") + bank + tail);
     CT.go(`post/${post.id}?v=${versions[0].id}`);
   }
   CT.actions["np-save"] = () => npCreate(false);
@@ -274,7 +289,7 @@
     if (topic) topic.addEventListener("change", () => {
       NP.topicId = topic.value; const t = R().get("topics", NP.topicId);
       if (t) { if (!NP.title.trim()) NP.title = t.title; if (!NP.pillarId && t.pillarId) NP.pillarId = t.pillarId; if (!NP.goal && t.goal && ["Zasięg", "Zapisy", "Ruch na stronie", "Wizerunek"].includes(t.goal)) NP.goal = t.goal;
-        if (!NP.concept.trim()) NP.concept = [t.description, t.hook ? "Hook: " + t.hook : ""].filter(Boolean).join("\n\n"); }
+        if (!NP.concept.trim() && !RL().topicUses(t.id).length) NP.concept = [t.description, t.hook ? "Hook: " + t.hook : ""].filter(Boolean).join("\n\n"); }
       npRerender();
     });
     const drop = document.getElementById("np-drop");
@@ -284,6 +299,13 @@
       drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer && e.dataTransfer.files.length) npUpload(e.dataTransfer.files); });
     }
   };
+
+  /* Karta posta: gdzie jeszcze był ten temat. Ostrzeżenie tylko dla wersji, które dopiero wyjdą. */
+  function topicNote(p, topicId, vs) {
+    const uses = RL().topicUses(topicId).filter((u) => u.postId !== p.id); if (!uses.length) return "";
+    const rep = vs.filter((v) => !RL().FINAL.includes(v.status) && v.date).map((v) => RL().topicRepeat(uses, [v.channelId], v.date, p.id)).find(Boolean);
+    return `<div class="tpprev"><b>Ten temat w innych postach</b>${U.useList(uses)}</div>${U.repeatWarn(rep)}`;
+  }
 
   /* ---------- edycja posta ---------- */
   const VFIELDS = ["channelId", "date", "time", "format", "text", "cta", "hashtags", "link", "internalNotes"];
@@ -441,7 +463,8 @@
         <div class="nptwo"><div><p class="nplbl">Filar treści <span class="npreq">przed publikacją</span></p><div class="nppills">${pillars.map((x) => pillBtn("post-set", "pillarId", x.id, x.name, pv.pillarId === x.id)).join("") || `<small class="muted">Brak filarów.</small>`}</div></div>
         <div><p class="nplbl">Cel posta <span class="npopt">opcjonalne</span></p><div class="nppills">${goals.map((g) => pillBtn("post-set", "goal", g, g, pv.goal === g)).join("")}</div></div></div>
         <input type="hidden" data-k="pillarId" value="${esc(pv.pillarId || "")}"><input type="hidden" data-k="goal" value="${esc(pv.goal || "")}"><input type="hidden" data-k="campaignId" value="${esc(pv.campaignId || "")}">
-        <div class="nptwo">${brandSel}<div class="field"><label for="pf-topic">Temat z banku tematów <span class="npopt">opcjonalne</span></label><select id="pf-topic" data-k="topicId" ${dis}><option value="">Bez tematu z banku</option>${topics.map((t) => `<option value="${esc(t.id)}" ${pv.topicId === t.id ? "selected" : ""}>${esc(t.title)}</option>`).join("")}</select></div></div>
+        <div class="nptwo">${brandSel}<div class="field"><label for="pf-topic">Temat z banku tematów <span class="npopt">opcjonalne</span></label><select id="pf-topic" data-k="topicId" ${dis}><option value="">Bez tematu z banku</option>${U.topicOptions(topics, pv.topicId, p.id)}</select></div></div>
+        ${topicNote(p, pv.topicId, vs)}
         <div class="field"><label for="pf-concept">Opis koncepcji <span class="npopt">opcjonalne</span></label><textarea id="pf-concept" data-k="concept" rows="3" ${dis}>${esc(pv.concept || "")}</textarea></div>
         <div class="field"><label for="pf-notes">Uwagi wewnętrzne (post) <span class="npopt">opcjonalne</span></label><textarea id="pf-notes" data-k="notes" rows="2" ${dis}>${esc(pv.notes || "")}</textarea></div>
         ${ro ? "" : `<div class="btnrow">${pDirty && !pd.conflict ? `<button type="button" class="btn ghost small" data-act="post-draft-drop" data-id="${p.id}">Odrzuć zmiany posta</button>` : ""}<button class="btn small" type="submit">Zapisz post</button></div>`}
@@ -456,9 +479,8 @@
       const warn = RL().warnings(cur).concat(RL().issues(cur).map((x) => "Uwaga: " + x));
       const fmts = npFormats(ch).includes(cur.format) ? npFormats(ch) : npFormats(ch).concat(cur.format);
       const lim = npLimit(ch); const n = (cur.text || "").length;
-      const r0 = (ch && ch.rhythm) || {}; const hasRhythm = (r0.feedDays && r0.feedDays.length) || r0.noFeedWeekend || (r0.storiesDays && r0.storiesDays.length);
-      const slots = ch && hasRhythm && !ro ? RL().planDays(ch.id, cur.format === "Stories").slice(0, 3) : [];
-      const gapBox = slots.length ? `<div class="npgap"><span><b>Wolne miejsca w rytmie ${esc(ch.name)}:</b> ${slots.map((d) => `${D.DOW_FULL[D.dow(d)]} ${esc(D.fmtDay(d))}`).join(", ")}</span>${slots.map((d) => `<button type="button" class="btn small" data-act="ver-slot" data-id="${v.id}" data-date="${d}">Wybierz ${esc(D.DOW_FULL[D.dow(d)])} ${esc(D.fmtDay(d))}</button>`).join("")}</div>` : "";
+      const slots = ch && RL().hasRhythm(ch) && !ro ? RL().slotDays(ch.id, cur.format === "Stories").slice(0, 3) : [];
+      const gapBox = slots.length ? `<div class="npgap"><span><b>${RL().byMin(ch, cur.format === "Stories") ? "Do minimum brakuje postów. Wolne dni:" : `Wolne miejsca w rytmie ${esc(ch.name)}:`}</b> ${slots.map((d) => `${D.DOW_FULL[D.dow(d)]} ${esc(D.fmtDay(d))}`).join(", ")}</span>${slots.map((d) => `<button type="button" class="btn small" data-act="ver-slot" data-id="${v.id}" data-date="${d}">Wybierz ${esc(D.DOW_FULL[D.dow(d)])} ${esc(D.fmtDay(d))}</button>`).join("")}</div>` : "";
       const tpl = R().get("gfxTemplates", v.templateId);
       const s3 = sec(3, `Treść: ${ch ? ch.name : ""}`, ro ? "" : `<button type="button" class="btn ghost small" data-act="ver-dup" data-id="${v.id}">Duplikuj wersję</button><button type="button" class="btn ghost small danger" data-act="ver-del" data-id="${v.id}">Usuń wersję</button>`,
         `${dirty ? draftNotice(vDraft(v), v, "ver-draft-keep", "ver-discard", v.id, "Wersja") : ""}
@@ -650,7 +672,7 @@
     const v = vOf(el); if (!v) return;
     syncDraft(v);
     if (isDirty(v)) { U.toast("Najpierw zapisz albo odrzuć zmiany w wersji."); return; }
-    const open = () => U.openForm({ title: "Potwierdź publikację", saveLabel: "OPUBLIKOWANO", intro: "Zapiszemy rzeczywisty czas potwierdzenia. Termin planowany pozostanie bez zmian.",
+    const open = () => U.openForm({ title: "Potwierdź publikację", saveLabel: "OPUBLIKOWANO", intro: `Kanał: ${esc(R().chName(v.channelId))}. Zapiszemy rzeczywisty czas potwierdzenia. Termin planowany pozostanie bez zmian.`,
       fields: [{ k: "url", label: "Link do opublikowanego posta (opcjonalnie)", type: "url", wide: true }],
       onSave: (vals) => { R().markPublished(v.id, vals.url); U.toast("Oznaczono jako opublikowany. Wersja trafiła do archiwum."); } });
     if (!["zatwierdzony", "zaplanowany"].includes(v.status)) U.confirm("Ta wersja nie jest zatwierdzona. Czy na pewno oznaczyć ją jako opublikowaną?", "Tak, przejdź dalej", open);

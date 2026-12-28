@@ -69,6 +69,12 @@ CT.config = {
   charLimits: { facebook: 63206, instagram: 2200, linkedin: 3000 },
   ratios: ["9:16", "4:5", "1:1", "16:9", "1.91:1"],
   topicStatuses: [["nowy", "Nowy"], ["w_planie", "W planie"], ["wykorzystany", "Wykorzystany"], ["odlozony", "Odłożony"]],
+  /* Minimum postów w tygodniu na start (po id kanału). Wpisywane raz i tylko w puste pola; potem zmienia się je w Ustawienia › Kanały i rytm.
+     weeklyMinWeeks: tyle kolejnych tygodni po bieżącym objętych ostrzeżeniem o brakach. */
+  weeklyMinDefaults: { ch_sp_fb: 2, ch_l360_fb: 2, ch_sp_ig: 2, ch_sp_li: 1 },
+  weeklyMinWeeks: 2,
+  /* Tyle dni od użycia tematu na tym samym kanale aplikacja ostrzega przed powtórką (nie blokuje). */
+  topicRepeatDays: 30,
   priorities: [["wysoki", "Wysoki"], ["sredni", "Średni"], ["niski", "Niski"]],
   /* Zadania (model v2): statusy zapisywane; „Anulowane” to archiwum (pole archived), nie status. */
   taskStatuses: [["w_realizacji", "W realizacji"], ["w_kolejce", "W kolejce"], ["pomysly", "Pomysły"], ["wykonane", "Wykonane"]],

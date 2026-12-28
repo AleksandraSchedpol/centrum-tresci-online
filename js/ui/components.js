@@ -3,7 +3,7 @@ CT.afterRender = {};
 CT.ui = {
   state: {
     channel: "all", railOpen: false,
-    calMode: "month", calMonth: null, calWeek: null, calStatus: "", calBrand: "", calPick: "", calSel: "", calFilters: false,
+    calMode: "", /* pusty = Miesiąc na komputerze, Tydzień na telefonie */ calNl: false, /* w Harmonogramie wybrany Newsletter (nie jest kanałem) */ calMonth: null, calDay: "", /* dzień wybrany w Miesiącu na telefonie */ calWeek: null, calStatus: "", calBrand: "", calPick: "", calSel: "", calFilters: false,
     feedChannel: null, videoTrack: "both", draft: null, replyTo: null, device: "mobile",
     filters: {},
   },
@@ -92,6 +92,11 @@ CT.views = {};
   U.badge = (sid) => { const m = CT.rules.statusMeta(sid); return `<span class="badge" style="--s:${m.color}">${U.dot(sid)}${esc(m.label)}</span>`; };
   U.platShort = (ch) => (ch && CT.config.platforms[ch.platform] ? CT.config.platforms[ch.platform].short : "");
   U.mono = (ch, size = "") => (ch ? `<span class="mono ${size}" style="--c:${ch.color}">${esc(ch.mono || "?")}<span class="plat">${esc(U.platShort(ch))}</span></span>` : "");
+  /* Znak platformy w jej kolorze: Harmonogram, Mapa tygodnia. platform: facebook, instagram, linkedin, newsletter. */
+  U.ICON = { ok: '<path d="M3 8.5l3.2 3L13 4.5"/>', plan: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.5"/>', warn: '<path d="M8 2.2l6.2 11.2H1.8zM8 6.6v3.2M8 11.6v.1"/>', mail: '<rect x="2" y="3.6" width="12" height="8.8" rx="1.2"/><path d="M2.4 4.6L8 9l5.6-4.4"/>' };
+  U.icon = (k) => `<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${U.ICON[k]}</svg>`;
+  U.platSign = (p) => (p === "newsletter" ? U.icon("mail") : esc((CT.config.platforms[p] || {}).short || "?"));
+  U.platBadge = (p) => `<i class="pf pf-${esc(p)}" aria-hidden="true">${U.platSign(p)}</i>`;
   U.nlBadge = (st) => { const c = CT.config.nlStatusColors[st] || "#999"; return `<span class="badge" style="--s:${c}"><i class="dot${st === "pomysl" ? " hollow" : ""}" style="--s:${c}"></i>${esc(U.label(CT.config.nlStatuses, st))}</span>`; };
   U.chTag = (ch) => (ch ? `<span class="chtag" style="--c:${ch.color}">${esc(ch.name)}</span>` : "");
 
@@ -234,6 +239,22 @@ CT.views = {};
   U.match = (q, ...fields) => !q || fields.join(" ").toLowerCase().includes(String(q).toLowerCase());
   U.listItems = (items, empty) => (items.length ? `<ul class="alist">${items.map((it) => `<li><button data-route="${esc(it.route)}">${it.status ? U.dot(it.status) : `<i class="dot task"></i>`}<span><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></span></button></li>`).join("")}</ul>` : `<p class="muted small">${esc(empty)}</p>`);
 
+  /* Użycie tematu słowami: „Schedpol Instagram, 22 grudnia, 6 dni temu”. */
+  const dayTxt = (d) => (d.slice(0, 4) === D.today().slice(0, 4) ? D.fmtDay(d) : D.fmtFull(d));
+  U.useWhere = (u) => (u.kind === "newsletter" ? "Newsletter" : CT.repo.chName(u.channelId));
+  U.useWhen = (u) => {
+    const n = Math.round((D.toUTC(D.today()) - D.toUTC(u.date)) / 86400000); const ago = n === 0 ? "dziś" : `${n} ${U.plural(n, "dzień", "dni", "dni")} temu`;
+    return u.state === "used" ? `${dayTxt(u.date)}, ${ago}` : u.state === "late" ? `${dayTxt(u.date)}, niepotwierdzony` : `zaplanowany na ${dayTxt(u.date)}`;
+  };
+  /* Najkrótsza informacja o użyciu do list wyboru: ostatnie użycie, a gdy go nie było, plan. */
+  U.useShort = (uses) => { const u = uses.find((x) => x.state === "used") || uses[0]; return u ? (u.state === "used" ? `ostatnio ${dayTxt(u.date)}` : U.useWhen(u)) : ""; };
+  /* Opcje listy „Temat z banku” z datą użycia; skipPost pomija post, którego karta jest otwarta. */
+  U.topicOptions = (topics, sel, skipPost = "") => { const ix = CT.rules.topicIndex(); return topics.map((t) => { const s = U.useShort((ix.get(t.id) || []).filter((u) => u.postId !== skipPost)); return `<option value="${esc(t.id)}" ${sel === t.id ? "selected" : ""}>${esc(t.title)}${s ? ` (${esc(s)})` : ""}</option>`; }).join(""); };
+  /* Ostrzeżenie przed powtórką na tym samym kanale. Nie blokuje. */
+  U.repeatWarn = (u) => (u ? `<p class="tpwarn">Ten temat ${u.state === "plan" ? "jest już" : "był już"} na kanale ${esc(U.useWhere(u))}: ${esc(U.useWhen(u))}. Zmień kanał lub termin albo pokaż go inaczej.</p>` : "");
+  U.useList = (uses, max = 3) => `<ul class="tpuse">${uses.slice(0, max).map((u) => `<li class="${u.state}"><a href="#/${esc(u.route)}" data-stop title="${esc(u.title)}">${esc(U.useWhere(u))}</a> <small>${esc(U.useWhen(u))}</small></li>`).join("")}${uses.length > max ? `<li><small>i ${uses.length - max} wcześniej</small></li>` : ""}</ul>`;
+
+  U.GFX_OUT = "Grafika gotowa, plik poza aplikacją";
   /* --- podgląd publikacji (poglądowy, nie identyczny z platformą) --- */
   U.preview = (v, post, ch, device = "mobile") => {
     const plat = (ch && ch.platform) || "facebook";
@@ -245,7 +266,7 @@ CT.views = {};
     const clip = full.length > 220 ? full.slice(0, 220) + "…" : full;
     const media = assets.length
       ? `<div class="pv-media f-${fmt} p-${plat}">${U.thumb(assets[0])}${assets.length > 1 ? `<span class="pv-count">1/${assets.length}</span><span class="pv-dots">${assets.slice(0, 10).map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</span>` : ""}</div>`
-      : `<div class="pv-media f-${fmt} p-${plat} none"><span>Brak materiału</span></div>`;
+      : `<div class="pv-media f-${fmt} p-${plat} none"><span>${v.gfxReady ? U.GFX_OUT : "Brak materiału"}</span></div>`;
     const av = `<span class="pv-av" style="background:${(ch && ch.color) || "#7A2040"}">${esc((ch && ch.mono) || "")}</span>`;
     const when = `${v.date ? D.fmtDay(v.date) : ""}${v.time ? " " + v.time : ""}`;
     const linkBox = v.link ? `<div class="pv-link"><small>${esc(v.link.replace(/^https?:\/\//, "").split("/")[0])}</small><b>${esc(post ? post.title : "")}</b></div>` : "";

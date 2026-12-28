@@ -64,6 +64,11 @@ CT.repo = (() => {
       CT.topicSeed().forEach((x) => { if (!db.topics.some((t) => t.id === x.id)) db.topics.push(x); });
       db.meta.topicsSeeded = true;
     }
+    /* Minimum postów w tygodniu: jednorazowo, tylko puste pola. Zapisane dni postów (feedDays) zostają w danych, działają dopiero po włączeniu feedDaysOn. */
+    if (!db.meta.weeklyMinSeeded) {
+      db.channels.forEach((c) => { const n = CT.config.weeklyMinDefaults[c.id]; if (!c.rhythm) c.rhythm = {}; if (n && (c.rhythm.perWeek == null || c.rhythm.perWeek === "")) c.rhythm.perWeek = n; });
+      db.meta.weeklyMinSeeded = true;
+    }
     /* Listy zadań: uzupełnij brakujące klucze. */
     db.settings.taskLists = Object.assign(JSON.parse(JSON.stringify(CT.config.taskListDefaults)), db.settings.taskLists || {});
     /* Zadania v2: jednorazowo (flaga meta.tasksV2), dawne wartości zostają w polu legacy. Powtórka niczego nie zmienia. */
@@ -169,11 +174,25 @@ CT.repo = (() => {
     if (t.status === "nowy" || t.status === "odlozony") t.status = "w_planie";
     t.updatedAt = D.nowISO();
   }
+  /* Temat social o takim samym tytule (bez względu na wielkość liter i spacje). Tematy tylko newsletterowe mają osobną listę. */
+  const normTitle = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const topicByTitle = (title) => { const k = normTitle(title); return k ? db.topics.find((t) => (t.targets && t.targets.length ? t.targets : ["social"]).includes("social") && normTitle(t.title) === k) || null : null; };
+  /* base.saveTopic: temat posta spoza Banku trafia do Banku; gdy taki tytuł już tam jest, post łączy się z nim. */
   function createPost(base, vlist) {
+    let topicAdded = false; let topicId = base.topicId || "";
+    if (!topicId && base.saveTopic && normTitle(base.title)) {
+      let t = topicByTitle(base.title);
+      if (!t) {
+        t = { id: uid("tp"), createdAt: D.nowISO(), updatedAt: D.nowISO(), title: base.title.trim(), description: base.concept || "", hook: "", goal: base.goal || "", pillarId: base.pillarId || "", brandId: base.brandId || "",
+          channelIds: [], targets: ["social"], nlListIds: [], priority: "sredni", status: "nowy", notes: "", assetIds: [], postIds: [], nlIds: [] };
+        db.topics.push(t); topicAdded = true;
+      }
+      topicId = t.id;
+    }
     const post = {
       id: uid("post"), createdAt: D.nowISO(), updatedAt: D.nowISO(),
       title: base.title, brandId: base.brandId || "", pillarId: base.pillarId || "", goal: base.goal || "",
-      concept: base.concept || "", notes: base.notes || "", topicId: base.topicId || "", campaignId: base.campaignId || "", history: [],
+      concept: base.concept || "", notes: base.notes || "", topicId, campaignId: base.campaignId || "", history: [],
     };
     pushHist(post, ev("utworzenie_posta", `Utworzono post „${post.title}”`));
     db.posts.push(post);
@@ -182,14 +201,17 @@ CT.repo = (() => {
     const camp = post.campaignId && get("campaigns", post.campaignId);
     if (camp) camp.postIds = Array.from(new Set([...(camp.postIds || []), post.id]));
     commit();
-    return { post, versions };
+    return { post, versions, topicAdded };
   }
   function savePost(pid, vals) {
     const p = get("posts", pid); if (!p) return null;
     const prevTopic = p.topicId;
     Object.assign(p, vals, { updatedAt: D.nowISO() });
     pushHist(p, ev("edycja_posta", "Edycja danych posta"));
-    if (p.topicId && p.topicId !== prevTopic) linkTopic(p, p.topicId);
+    if (p.topicId !== prevTopic) {
+      const old = get("topics", prevTopic); if (old && old.postIds) { old.postIds = old.postIds.filter((id) => id !== pid); old.updatedAt = D.nowISO(); }
+      if (p.topicId) linkTopic(p, p.topicId);
+    }
     commit(); return p;
   }
   function deletePost(pid) {
@@ -679,7 +701,7 @@ CT.repo = (() => {
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 
   return {
-    init, reload, subscribe, onLoad, onStale, isStale, markStale, list, get, myTasks, teamTasks, teamAll, memberName, settings, role, userLabel, chName, postTitle, assetUsage, exportJSON,
+    init, reload, subscribe, onLoad, onStale, isStale, markStale, list, get, myTasks, teamTasks, teamAll, memberName, settings, role, userLabel, chName, postTitle, topicByTitle, assetUsage, exportJSON,
     ...guarded,
   };
 })();

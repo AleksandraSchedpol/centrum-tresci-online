@@ -8,7 +8,7 @@
   /* Ekran startowy: jedno zdanie podsumowania, cztery liczby, krótka lista „do zrobienia teraz”, pasek tygodnia i najbliższe publikacje.
      Szczegóły (stare listy alertów, ostatnie zmiany) są niżej, w zwijanych sekcjach. */
   const TODO_PRIO = { late: 0, fixes: 1, ready: 2, approval: 3, issues: 4, task: 5, gap: 6 };
-  const TODO_LABEL = { late: "Po terminie", fixes: "Poprawki", ready: "Do publikacji", approval: "Akceptacja", issues: "Uzupełnij", task: "Zadanie", gap: "Luka w rytmie" };
+  const TODO_LABEL = { late: "Po terminie", fixes: "Poprawki", ready: "Do publikacji", approval: "Akceptacja", issues: "Uzupełnij", task: "Zadanie", gap: "Brakuje postów" };
   const FEED_DOW = (d) => D.DOWS[(D.dow(d) + 6) % 7];
   /* Znaczniki gotowości posta: temat, treść, grafika. Stan liczy CT.rules.readiness (nic nie jest zapisywane). */
   const rdChips = (v) => { const r = RL().readiness(v); const k = (ok, l) => `<span class="rdk ${ok ? "ok" : "no"}">${ok ? "✓" : "○"} ${l}</span>`; return `<span class="rd">${k(true, "Temat")}${k(r.text, "Treść")}${k(r.gfx, "Grafika")}</span>`; };
@@ -43,16 +43,7 @@
         }
       });
     }
-    const cf = RL().channelFilter(); let gaps = 0;
-    R().list("channels", (c) => c.active !== false && (!cf || c.id === cf)).forEach((ch) => {
-      const r = ch.rhythm || {};
-      (r.feedDays || []).forEach((dw) => {
-        const day = D.addDays(ws, (dw + 6) % 7); if (day < t || gaps >= 3) return;
-        if (!R().list("versions", (v) => v.channelId === ch.id && v.date === day && v.status !== "anulowany" && RL().isFeed(v)).length) {
-          gaps++; items.push({ kind: "gap", title: ch.name, reason: `Brak posta w ${D.DOW_ACC[dw]}, ${D.fmtDay(day)}`, route: "studio/harmonogram", date: day });
-        }
-      });
-    });
+    RL().rhythmGaps(ws).slice(0, 4).forEach((g) => items.push({ kind: "gap", title: g.title, reason: g.sub, route: g.route, date: g.date }));
     return items.sort((a, b) => TODO_PRIO[a.kind] - TODO_PRIO[b.kind] || (a.date || "").localeCompare(b.date || ""));
   }
   const todoRow = (it) => `<li><button class="todo todo-${it.kind}" data-route="${esc(it.route)}"><span class="todo-chip">${esc(it.label || TODO_LABEL[it.kind])}</span><span class="todo-t"><b>${esc(it.title)}</b><small>${esc(it.reason)}</small></span><span class="todo-go" aria-hidden="true">Otwórz →</span></button></li>`;
@@ -104,7 +95,7 @@
     const days = Array.from({ length: 7 }, (_, i) => D.addDays(ws, i));
     const dayCell = (d) => {
       const vs = R().list("versions", (v) => inF(v) && v.date === d && v.status !== "anulowany").sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
-      const gap = d >= t && chs.some((ch) => ((ch.rhythm || {}).feedDays || []).includes(D.dow(d)) && !vs.some((v) => v.channelId === ch.id && RL().isFeed(v)));
+      const gap = d >= t && chs.some((ch) => RL().fixedDays(ch).includes(D.dow(d)) && !vs.some((v) => v.channelId === ch.id && RL().isFeed(v)));
       const fill = vs.filter((v) => RL().readiness(v).gap).length;
       const mini = vs.slice(0, 3).map((v) => { const ch = R().get("channels", v.channelId) || {}; const a = R().get("assets", (v.assetIds || [])[0]);
         return `<span class="wkp" style="--c:${ch.color || "var(--wine)"}" title="${esc(R().postTitle(v))}: ${esc(R().chName(v.channelId))}, ${esc(RL().statusMeta(RL().displayStatus(v)).label)}"><span class="wkp-th">${a ? U.thumb(a) : esc((R().postTitle(v) || "?").charAt(0).toUpperCase())}</span>${U.dot(RL().displayStatus(v))}</span>`; }).join("");
@@ -132,7 +123,7 @@
 
     /* Od czego zacząć dzień: podpowiedzi planowania liczone z rytmu kanałów i okazji (maks. 3, brak = sekcja ukryta). */
     const sugg = RL().planSuggestions();
-    const KIND = { urgent: "Pilne", week: "W tym tygodniu", event: "Okazja" };
+    const KIND = { urgent: "W tym tygodniu", week: "Stories", event: "Okazja", next: "Następny tydzień" };
     const startCard = sugg.length ? `<section class="card startcard"><div class="cardhead"><h2>Od czego zacząć dzień</h2><span class="muted small">Plan najpierw: treść i grafikę dołożysz później.</span></div>
       <div class="startlist">${sugg.map((s) => { const ch = R().get("channels", s.channelId) || {};
         return `<div class="startrow start-${s.level}"><span class="startk">${KIND[s.level]}</span><span class="startt"><b>${esc(s.title)}</b><small>${esc(s.sub)}</small></span><button class="btn ${s.level === "urgent" ? "primary" : "ghost"} small" data-act="plan-topics" data-ch="${esc(ch.id || "")}" data-stories="${s.stories ? 1 : 0}" data-date="${esc(s.date || "")}" title="Otwiera Harmonogram">Zaplanuj</button></div>`; }).join("")}</div></section>` : "";
@@ -262,7 +253,7 @@
   /* Karta „Jak to działa”: zwijana, stan zapamiętany w ustawieniach. */
   U.howtoSteps = () => {
     const s = (n, t, d) => `<li><b>${n}</b><span><strong>${esc(t)}</strong>${esc(d)}</span></li>`;
-    return `<ol>${s("1", "Planujesz. ", "Dodaj post albo przeciągnij temat z Banku tematów na dzień. Przeciągnięcie posta na inny dzień zmienia termin, a poprzednia i nowa data trafiają do historii.")}
+    return `<ol>${s("1", "Planujesz. ", "Dodaj post albo utwórz go z tematu w Banku tematów. Przeciągnięcie posta na inny dzień zmienia termin, a poprzednia i nowa data trafiają do historii.")}
       ${RL().approval() ? s("2", "Przełożony akceptuje. ", "Wysyłasz wersję do akceptacji, przełożony zatwierdza albo zgłasza poprawki. Zmiana treści zatwierdzonego posta cofa akceptację.") : s("2", "Uzupełniasz i planujesz. ", "Dodaj treść i grafikę, zaplanuj post w narzędziu platformy i oznacz go jako zaplanowany. Zmiana treści zaplanowanego posta cofa go do przygotowania.")}
       ${s("3", "Publikujesz i potwierdzasz. ", "Post publikujesz ręcznie w narzędziu platformy i klikasz OPUBLIKOWANO. Wersja trafia do Archiwum z datą potwierdzenia.")}</ol>`;
   };

@@ -4,7 +4,6 @@ CT.mockData = {
   defaultSettings() {
     return {
       role: "smm",
-      calLayout: "dni", calColor: "filar", /* Harmonogram: układ tygodnia (dni, kanaly) i kolor kart (filar, kanal) */
       railCollapsed: false, sceneOff: false, hideHowto: false, hideAnHelp: false,
       remindDays: 10,
       approvalEnabled: false,
@@ -96,19 +95,19 @@ CT.mockData = {
     const channels = [
       base({ id: "ch_sp_fb", name: "Schedpol Facebook", brandId: "br_schedpol", platform: "facebook", mono: "S", color: "#7A2040", active: true, order: 1,
         note: "Posty we wtorek i czwartek, stories we wtorek, środę, czwartek i sobotę.",
-        rhythm: { perWeek: 2, feedDays: [2, 4], storiesDays: [2, 3, 4, 6], noFeedWeekend: true, storiesPerDay: null, preferredTime: "" } }),
+        rhythm: { perWeek: 2, feedDaysOn: false, feedDays: [2, 4], storiesDays: [2, 3, 4, 6], noFeedWeekend: true, storiesPerDay: null, preferredTime: "" } }),
       base({ id: "ch_l360_fb", name: "Łazienka360 Facebook", brandId: "br_l360", platform: "facebook", mono: "Ł", color: "#4F6F5E", active: true, order: 2,
         note: "Stories: jedna grafika dziennie.",
-        rhythm: { perWeek: null, feedDays: [], storiesDays: [], noFeedWeekend: false, storiesPerDay: 1, preferredTime: "" } }),
+        rhythm: { perWeek: null, feedDaysOn: false, feedDays: [], storiesDays: [], noFeedWeekend: false, storiesPerDay: 1, preferredTime: "" } }),
       base({ id: "ch_sp_ig", name: "Schedpol Instagram", brandId: "br_schedpol", platform: "instagram", mono: "S", color: "#A8466E", active: true, order: 3,
         note: "Harmonogram w przygotowaniu. W weekend tylko stories.",
-        rhythm: { perWeek: null, feedDays: [], storiesDays: [], noFeedWeekend: true, storiesPerDay: null, preferredTime: "" } }),
+        rhythm: { perWeek: null, feedDaysOn: false, feedDays: [], storiesDays: [], noFeedWeekend: true, storiesPerDay: null, preferredTime: "" } }),
       base({ id: "ch_sl_fb", name: "Schedline Facebook", brandId: "br_schedline", platform: "facebook", mono: "SL", color: "#8C6A3F", active: false, order: 4,
         note: "Kanał do decyzji.",
-        rhythm: { perWeek: null, feedDays: [], storiesDays: [], noFeedWeekend: false, storiesPerDay: null, preferredTime: "" } }),
+        rhythm: { perWeek: null, feedDaysOn: false, feedDays: [], storiesDays: [], noFeedWeekend: false, storiesPerDay: null, preferredTime: "" } }),
       base({ id: "ch_sp_li", name: "Schedpol LinkedIn", brandId: "br_schedpol", platform: "linkedin", mono: "S", color: "#36506E", active: true, order: 5,
         note: "",
-        rhythm: { perWeek: null, feedDays: [], storiesDays: [], noFeedWeekend: false, storiesPerDay: null, preferredTime: "" } }),
+        rhythm: { perWeek: null, feedDaysOn: false, feedDays: [], storiesDays: [], noFeedWeekend: false, storiesPerDay: null, preferredTime: "" } }),
     ];
 
     const pillars = [
