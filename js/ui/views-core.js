@@ -1,4 +1,4 @@
-/* Widoki główne: Dashboard, Poranny briefing, Harmonogram, Podgląd feedu. */
+/* Widoki główne: Dashboard, Harmonogram, Podgląd feedu. */
 (() => {
   const U = CT.ui, D = CT.dates, esc = U.esc;
   const R = () => CT.repo;
@@ -208,47 +208,6 @@
   CT.actions["quick-task"] = () => CT.forms.task();
   CT.actions["quick-campaign"] = () => CT.forms.campaign();
 
-  /* ================= PORANNY BRIEFING ================= */
-  function briefingData() {
-    const t = D.today(); const t2 = D.addDays(t, 2);
-    const vs = R().list("versions", (v) => RL().inFilter(v) && !RL().FINAL.includes(v.status));
-    const line = (v) => `${R().postTitle(v)} (${R().chName(v.channelId)}, ${D.fmtDay(v.date)}${v.time ? " " + v.time : ""})`;
-    return {
-      today: vs.filter((v) => v.date === t),
-      confirm: vs.filter((v) => ["do_opublikowania", "opozniony"].includes(RL().displayStatus(v))),
-      late: vs.filter((v) => v.date < t),
-      approvals: vs.filter((v) => v.status === "do_akceptacji"),
-      fixes: vs.filter((v) => v.status === "poprawki"),
-      tasks: RL().tasksDueBy(t),
-      next2: vs.filter((v) => v.date > t && v.date <= t2),
-      line,
-    };
-  }
-  const BRIEF_ALL = [["today", "Publikacje na dziś"], ["confirm", "Wymagają potwierdzenia publikacji"], ["late", "Opóźnione"], ["approvals", "Oczekują na akceptację"], ["fixes", "Poprawki do naniesienia"], ["tasks", "Zadania na dziś"], ["next2", "Publikacje na kolejne 2 dni"]];
-  const briefSecs = () => BRIEF_ALL.filter(([k]) => RL().approval() || !["approvals", "fixes"].includes(k));
-  CT.views["dashboard/briefing"] = () => {
-    const B = briefingData(); const s = R().settings().briefing;
-    const sec = ([k, label]) => {
-      if (s.scope && s.scope[k] === false) return "";
-      const items = B[k];
-      const html = k === "tasks"
-        ? U.listItems(items.map((x) => ({ status: null, title: x.title, sub: `Termin ${D.fmtDay(RL().taskDue(x))}`, route: `zadania/lista?task=${x.id}` })), "Brak.")
-        : U.listItems(items.map((v) => ({ status: RL().displayStatus(v), title: R().postTitle(v), sub: `${R().chName(v.channelId)}, ${D.fmtDay(v.date)}${v.time ? " " + v.time : ""}`, route: `post/${v.postId}?v=${v.id}` })), "Brak.");
-      return `<section class="card"><h2>${esc(label)} <span class="cnt">${items.length}</span></h2>${html}</section>`;
-    };
-    return U.head("Poranny briefing", `${D.fmtFull(D.today())}. Podsumowanie dnia według ustawień briefingu.`, `<button class="btn" data-act="brief-copy">Kopiuj jako tekst</button>`)
-      + `<div class="notice">Automatyczna wysyłka e-mail o ${esc(s.time || "8:15")} wymaga serwera i dostawcy poczty (Etap 3). Teraz briefing jest dostępny tutaj i można go skopiować.</div>`
-      + `<div class="grid2">${briefSecs().map(sec).join("")}</div>`;
-  };
-  CT.actions["brief-copy"] = async () => {
-    const B = briefingData();
-    const txt = [`Poranny briefing: ${D.fmtFull(D.today())}`, ""].concat(briefSecs().flatMap(([k, label]) => {
-      const items = B[k]; if (!items.length) return [];
-      return [label + ":"].concat(items.map((x) => "- " + (k === "tasks" ? `${x.title} (termin ${D.fmtDay(RL().taskDue(x))})` : B.line(x))), [""]);
-    })).join("\n");
-    try { await navigator.clipboard.writeText(txt); U.toast("Skopiowano briefing."); } catch (e) { U.dialog(`<h2>Briefing</h2><textarea class="copybox" rows="16">${esc(txt)}</textarea>`); }
-  };
-
   /* ================= HARMONOGRAM: pipeline i wspólna instrukcja (widoki kalendarza: views-schedule.js) ================= */
   /* Karta „Jak to działa”: zwijana, stan zapamiętany w ustawieniach. */
   U.howtoSteps = () => {
@@ -328,7 +287,7 @@
     else if (k === "ready") { s.calMode = "list"; s.calStatus = "ready"; }
     else if (k === "published") { s.calMode = "list"; s.calMonth = t.slice(0, 7); s.calStatus = "opublikowany"; }
     else if (k === "late") { s.calMode = "list"; s.calStatus = "late"; }
-    else if (k === "approvals") { CT.go("workspace/akceptacje"); return; }
+    else if (k === "approvals") { CT.go("studio/akceptacje"); return; }
     else if (k === "archive") { CT.go("studio/archiwum"); return; }
     CT.go("studio/harmonogram");
   };

@@ -15,12 +15,10 @@
   function parseRoute() {
     const h = MEM ? memPath : location.hash.replace(/^#\/?/, "");
     const [path, q] = h.split("?");
-    const parts = path.split("/").filter(Boolean);
+    let parts = path.split("/").filter(Boolean); const to = CT.config.redirects[parts.slice(0, 2).join("/")]; if (to) parts = to.split("/");
     return { parts, q: new URLSearchParams(q || ""), path };
   }
   function resolve(r) {
-    /* stary adres Wideo Content (przed przeniesieniem do osobnego modułu) */
-    if (r.parts[0] === "studio" && r.parts[1] === "wideo") r = { ...r, parts: ["wideo", "produkcja"] };
     if (r.parts[0] === "post") return { group: "studio", tab: null, key: "post" };
     const g = CT.config.nav.find((n) => n.id === r.parts[0]) || CT.config.nav[0];
     const tab = g.tabs.find((t) => t[0] === r.parts[1]) ? r.parts[1] : g.tabs[0][0];
@@ -34,7 +32,7 @@
     studio: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
     newsletter: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
     zadania: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 12.5l2.4 2.4 4.6-5.3"/>',
-    workspace: '<path d="M9 6h10M9 12h10M9 18h10"/><path d="M4.5 6l1 1 2-2M4.5 12l1 1 2-2M4.5 18l1 1 2-2"/>',
+    skroty: '<path d="M9 6h10M9 12h10M9 18h10"/><path d="M4.5 6l1 1 2-2M4.5 12l1 1 2-2M4.5 18l1 1 2-2"/>',
     performance: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
     brand: '<path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/>',
     wideo: '<rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M10.5 9.5v5l4.5-2.5z"/>',
@@ -43,12 +41,12 @@
     more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   };
   /* Kolejność w pasku bocznym: moduły, Zasoby, kanały, Ustawienia na dole. Trasy i config.nav bez zmian. */
-  const NAV_LAYOUT = { main: ["dashboard", "zadania", "team", "studio", "newsletter", "workspace", "performance"], res: ["brand", "wideo", "ai"] };
+  const NAV_LAYOUT = { main: ["dashboard", "zadania", "team", "studio", "newsletter", "skroty", "performance"], res: ["brand", "wideo", "ai"] };
   const groupById = (id) => CT.config.nav.find((g) => g.id === id);
-  /* Liczniki tylko tam, gdzie wymagają działania: Content Studio (wersje wymagające uwagi), Workspace (czeka na akceptację). */
+  /* Liczniki tylko tam, gdzie wymagają działania: Content Studio (czeka na akceptację, a bez niej wersje wymagające uwagi). */
   function groupBadge(id) {
+    if (id === "studio" && RL().approval()) { const n = R().list("versions", (v) => v.status === "do_akceptacji").length; if (n) return { n, soft: false }; }
     if (id === "studio") { const n = R().list("versions", (v) => RL().needsAttention(v)).length; return n ? { n, soft: true } : null; }
-    if (id === "workspace" && RL().approval()) { const n = R().list("versions", (v) => v.status === "do_akceptacji").length; return n ? { n, soft: false } : null; }
     return null;
   }
   function renderTopbar(cur) {
@@ -61,7 +59,7 @@
     const keepBadge = document.getElementById("syncbadge"); /* wskaźnik zapisu jest trwały: przenosimy go do nowego paska */
     document.getElementById("topbar").innerHTML = `
       <button class="btn small railtoggle" data-act="rail-open" aria-label="Pokaż menu">Menu</button>
-      <div class="crumb">${esc(g.label || "")}${tabLabel ? ` › <b>${esc(tabLabel)}</b>` : ""}</div>${CT.config.preview ? `<span class="tag" title="Dane testowe, zapisywane tylko w Twojej przeglądarce">Podgląd</span>` : ""}
+      <div class="crumb">${tabLabel && tabLabel !== g.label ? `${esc(g.label || "")} › <b>${esc(tabLabel)}</b>` : `<b>${esc(g.label || "")}</b>`}</div>${CT.config.preview ? `<span class="tag" title="Dane testowe, zapisywane tylko w Twojej przeglądarce">Podgląd</span>` : ""}
       <span class="grow"></span>
       <span id="gs-slot"></span>
       <div class="acct addmenu"><button class="btn primary small" data-act="menu-toggle" aria-haspopup="menu" aria-expanded="false" aria-label="Dodaj">+<span class="addl"> Dodaj</span></button>
@@ -71,10 +69,10 @@
           <button role="menuitem" data-act="quick-post">Post<small>karta posta z wersjami na kanały</small></button>
           <button role="menuitem" data-act="quick-topic">Temat<small>do Banku tematów</small></button></div></div>
       <span class="filterpill" title="Filtr z paska bocznego">${cf ? esc(R().chName(cf)) : nlOn(cur) ? "Newsletter" : "Wszystkie kanały"}</span>
-      <a class="bell" href="#/workspace/powiadomienia" aria-label="Powiadomienia: ${notif} nieprzeczytanych" title="Powiadomienia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>${notif ? `<span class="cnt hot">${notif}</span>` : ""}</a>
+      <a class="bell" href="#/konto/powiadomienia" aria-label="Powiadomienia: ${notif} nieprzeczytanych" title="Powiadomienia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>${notif ? `<span class="cnt hot">${notif}</span>` : ""}</a>
       <div class="acct"><button class="avatar" data-act="menu-toggle" aria-haspopup="menu" aria-expanded="false" aria-label="Konto" title="Konto">${esc(who.trim().charAt(0).toUpperCase())}</button>
         <div class="acctmenu" role="menu" hidden><div class="who">${esc(who)}</div>
-          <button role="menuitem" data-act="go" data-route="workspace/powiadomienia">Powiadomienia</button>
+          <button role="menuitem" data-act="go" data-route="konto/powiadomienia">Powiadomienia</button>
           <button role="menuitem" data-act="go" data-route="ustawienia/dane">Dane i kopia</button>${remote ? `<button role="menuitem" data-act="remote-signout" title="Zapisze zmiany i zakończy sesję">Wyloguj</button>` : ""}</div></div>`;
     const acct = document.querySelector("#topbar .acct:not(.addmenu)");
     if (keepBadge && acct) acct.parentNode.insertBefore(keepBadge, acct);
@@ -108,6 +106,8 @@
     add("Team", R().teamTasks((k) => m(k.title, k.effect)).map((k) => ({ label: k.title, sub: `${k.assigneeId ? R().memberName(k.assigneeId) : "Do przydzielenia"}, ${U.label(CT.config.teamStatuses, k.status)}`, go: () => { CT.go("team/tablica"); CT.actions["tm-edit"]({ dataset: { id: k.id } }); } })));
     add("Kampanie", R().list("campaigns", (c) => m(c.name, c.goal, c.description)).map((c) => ({ label: c.name, sub: U.label(CT.config.campaignStatuses, c.status), go: () => { CT.go("performance/reklamy"); CT.forms.campaign(c); } })));
     add("Okazje", R().list("events", (e) => m(e.title, e.notes)).map((e) => ({ label: e.title, sub: D.fmtFull(e.date), go: () => CT.go("brand/okazje") })));
+    add("Skróty", R().list("shortcuts", (s) => m(s.name, s.note, s.address)).map((s) => ({ label: s.name, sub: s.kind === "path" ? "kopiuje ścieżkę" : "otwiera w nowej karcie", go: () => U.openShortcut(s) })));
+    add("Checklisty", R().list("checklists", (l) => m(l.name, l.steps.map((s) => s.title).join(" "))).map((l) => ({ label: l.name, sub: l.run ? "w toku" : "checklista", go: () => CT.actions["cl-open"]({ dataset: { id: l.id } }) })));
     add("Konkurencja", R().list("competitors", (c) => m(c.name, c.industry, c.observations, c.notes)).map((c) => ({ label: c.name, sub: c.industry || "", go: () => CT.go("brand/konkurencja") })));
     return out;
   }
@@ -139,8 +139,10 @@
   document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); gsInput.focus(); gsInput.select(); } });
 
   function renderSubtabs(cur) {
-    const g = CT.config.nav.find((n) => n.id === cur.group);
-    document.getElementById("subtabs").innerHTML = `<div class="tabs">${g.tabs.map(([id, l]) => `<a class="tab${id === cur.tab ? " on" : ""}" href="#/${g.id}/${id}"${id === cur.tab ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join("")}</div>`;
+    const g = CT.config.nav.find((n) => n.id === cur.group); const solo = g.tabs.length < 2 && !!cur.tab; /* moduł z jedną zakładką nie potrzebuje paska zakładek */
+    document.getElementById("subtabs").hidden = solo; document.getElementById("subtabs").innerHTML = solo ? "" : `<div class="tabs">${g.tabs.map(([id, l]) => `<a class="tab${id === cur.tab ? " on" : ""}" href="#/${g.id}/${id}"${id === cur.tab ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join("")}</div>`;
+    /* na wąskim ekranie pasek się przewija: aktywna zakładka ma być widoczna */
+    const bar = document.querySelector("#subtabs .tabs"), on = bar && bar.querySelector(".tab.on"); if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
   }
   /* Newsletter wybrany w Harmonogramie: nie jest kanałem, więc w lewym pasku nic nie jest zaznaczone. */
   const nlOn = (cur) => cur.key === "studio/harmonogram" && U.state.calNl;
@@ -152,7 +154,7 @@
     const svg = (p) => `<span class="ricon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${p}</svg></span>`;
     /* pozycja modułu: przycisk prowadzący do pierwszej zakładki grupy */
     const gitem = (id) => {
-      const g = groupById(id); if (!g) return "";
+      const g = groupById(id); if (!g || !g.tabs.length) return "";
       const on = g.id === cur.group; const b = groupBadge(id);
       const tail = id === "ai" ? `<span class="rplanned">Planowane</span>` : (b ? `<span class="rbadge${b.soft ? " soft" : ""}">${b.n}</span>` : "");
       return `<button class="ritem grpitem${on ? " on" : ""}" data-act="go" data-route="${g.id}/${g.tabs[0][0]}" title="${esc(g.label)}"${on ? ' aria-current="page"' : ""}>${svg(NAV_ICONS[id])}<span class="rlabel">${esc(g.label)}</span>${tail}</button>`;
@@ -180,12 +182,15 @@
   /* Wysokość nagłówka zmienia się też bez zmiany okna (czcionki, zawijanie modułów): obserwujemy oba paski. */
   if ("ResizeObserver" in window) { const ro = new ResizeObserver(setChromeH); ["topbar", "subtabs"].forEach((id) => { const el = document.getElementById(id); if (el) ro.observe(el); }); }
   let lastKey = "";
-  /* Bez akceptacji przełożonego (praca solo) zakładka Workspace › Akceptacje jest ukryta. */
+  /* Zakładki warunkowe: Akceptacje tylko przy włączonej akceptacji, ukryte (config.optionalTabs) po włączeniu w Ustawieniach albo gdy są właśnie otwarte. */
   const NAV_ALL = CT.config.nav.map((g) => ({ id: g.id, tabs: g.tabs.slice() }));
-  function syncNav() { const on = RL().approval(); CT.config.nav.forEach((g) => { g.tabs = NAV_ALL.find((x) => x.id === g.id).tabs.filter((t) => on || !(g.id === "workspace" && t[0] === "akceptacje")); }); }
+  function syncNav(here) {
+    const appr = RL().approval() ? CT.config.approvalTabs : []; const shown = R().settings().shownTabs || []; const opt = CT.config.optionalTabs.map((x) => x.r);
+    const see = (k) => appr.includes(k) || (opt.includes(k) ? shown.includes(k) || k === here : !CT.config.approvalTabs.includes(k));
+    CT.config.nav.forEach((g) => { g.tabs = NAV_ALL.find((x) => x.id === g.id).tabs.filter((t) => see(`${g.id}/${t[0]}`)); });
+  }
   CT.render = () => {
-    syncNav();
-    const r = parseRoute(); const cur = resolve(r);
+    const r = parseRoute(); syncNav(r.parts.slice(0, 2).join("/")); const cur = resolve(r);
     if (!r.q.get("task")) U.state.taskOpened = null;
     const active = document.activeElement;
     const focusFilter = active && active.dataset && active.dataset.filter ? { f: active.dataset.filter, s: active.selectionStart } : null;

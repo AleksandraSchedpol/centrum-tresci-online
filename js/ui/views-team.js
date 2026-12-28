@@ -82,9 +82,9 @@
     const unplanned = all.filter((t) => t.assigneeId && t.status !== "wykonane" && !(t.planDays || []).length).length;
     const a2 = att.filter((x) => x.kind === "limit" || x.kind === "termin").length;
     return U.head("Team", `Tydzień ${esc(D.fmtDay(days[0]))} – ${esc(D.fmtDay(D.addDays(days[0], 6)))} ${days[0].slice(0, 4)}. Zadania zespołu są osobno od Twoich „Moje zadania”.`,
-      `<button class="btn ghost" data-act="tm-xlsx" data-person="all" title="Jeden plik, osobny arkusz dla każdej osoby">Listy zespołu (Excel)</button><button class="btn ghost" data-act="tm-week" data-off="-7">‹ Poprzedni tydzień</button><button class="btn ghost" data-act="tm-week" data-off="0">Ten tydzień</button><button class="btn ghost" data-act="tm-week" data-off="7">Następny ›</button><button class="btn primary" data-act="tm-new">+ Nowe zadanie dla zespołu</button>`)
+      `<button class="btn ghost" data-act="tm-xlsx" data-person="all" title="Jeden plik, osobny arkusz dla każdej osoby">Listy zespołu (Excel)</button><button class="btn ghost" data-act="tm-week" data-off="-7">‹ Poprzedni tydzień</button><button class="btn ghost" data-act="tm-week" data-off="0">Ten tydzień</button><button class="btn ghost" data-act="tm-week" data-off="7">Następny ›</button><button class="btn primary" data-act="tm-new">Dodaj zadanie</button>`)
       + `<div class="rpkpi">${kpi(queue.length, "do przydzielenia", queue.length ? "warn" : "")}${kpi(all.filter((t) => t.assigneeId && t.status === "w_realizacji").length, "w realizacji")}${kpi(all.filter((t) => t.status === "do_sprawdzenia").length, "do sprawdzenia")}${kpi(unplanned, "przydzielone bez dni")}${kpi(a2, "limit lub termin", a2 ? "bad" : "")}</div>`
-      + (ms.length ? bar + body : U.empty("Najpierw dodaj osoby zespołu (np. Nikodem, Alicja). Potem przydzielisz im zadania.", `<button class="btn primary" data-act="go" data-route="team/osoby">Dodaj osoby</button>`));
+      + (ms.length ? bar + body : U.empty("Najpierw dodaj osoby zespołu. Potem przydzielisz im zadania.", `<button class="btn primary" data-act="go" data-route="team/osoby">Dodaj osoby</button>`));
   }
   CT.views["team/tablica"] = board;
 
@@ -251,8 +251,8 @@
     return U.head("Rozliczenie działów", `${esc(D.fmtDay(a))} – ${esc(D.fmtDay(b))}. Zadania liczą się działowi zadania; godziny to wpisy czasu (data wpisu), plan to godziny rozłożone na dni pracy w okresie.`,
       `<button class="btn ghost" data-act="tmr-csv">Pobierz CSV</button><button class="btn ghost" data-act="tmr-print">Drukuj / PDF</button>`) + bar
       + `<div class="rpkpi"><div class="rpk"><b>${totT}</b><span>zadań w okresie</span></div><div class="rpk"><b>${nf(totS)} h</b><span>wpisanego czasu</span></div>${depts.map((d) => `<div class="rpk"><b>${pct(d.spentH, totS)}</b><span>czasu: ${esc(d.label)}</span></div>`).join("")}</div>`
-      + `<section class="card tmtab"><h3>Działy</h3><div class="tmscroll"><table class="t"><thead><tr><th>Dział</th><th>Zadania</th><th>Wykonane</th><th>Plan</th><th>Czas</th><th>Udział</th><th>Kto pracował</th></tr></thead><tbody>${deptRows}</tbody></table></div>${noted.map((n) => `<p class="muted small">${esc(n)}</p>`).join("")}</section>`
-      + `<section class="card tmtab"><h3>Osoby</h3>${pRows ? `<div class="tmscroll"><table class="t"><thead><tr><th>Osoba</th><th>Zadania (odpowiedzialny)</th><th>Wykonane</th><th>Plan</th><th>Czas</th><th>Czas wg działów</th></tr></thead><tbody>${pRows}</tbody></table></div>` : `<p class="muted small">Brak danych w tym okresie.</p>`}</section>`;
+      + `<section class="card tmtab"><h3>Działy</h3><div class="tmscroll"><table class="tbl"><thead><tr><th>Dział</th><th>Zadania</th><th>Wykonane</th><th>Plan</th><th>Czas</th><th>Udział</th><th>Kto pracował</th></tr></thead><tbody>${deptRows}</tbody></table></div>${noted.map((n) => `<p class="muted small">${esc(n)}</p>`).join("")}</section>`
+      + `<section class="card tmtab"><h3>Osoby</h3>${pRows ? `<div class="tmscroll"><table class="tbl"><thead><tr><th>Osoba</th><th>Zadania (odpowiedzialny)</th><th>Wykonane</th><th>Plan</th><th>Czas</th><th>Czas wg działów</th></tr></thead><tbody>${pRows}</tbody></table></div>` : `<p class="muted small">Brak danych w tym okresie.</p>`}</section>`;
   };
   CT.actions["tmr-set"] = (el) => { rs()[el.dataset.key] = el.dataset.val; CT.render(); };
   CT.actions["tmr-date"] = (el) => { rs()[el.dataset.key] = el.value; CT.render(); };
@@ -279,8 +279,8 @@
     const cards = ms.map((m) => {
       const mine = R().teamTasks((t) => !t.archived && t.assigneeId === m.id && t.status !== "wykonane").length;
       return `<div class="card tmperson${m.active === false ? " off" : ""}"><div><b>${esc(m.name)}</b>${m.active === false ? ` <span class="tkpill">nieaktywna</span>` : ""}<br><small class="muted">${esc(m.role || "bez roli")} · limit ${nf(m.capH)} h/dzień · ${mine} zadań w toku</small></div><button class="btn small ghost" data-act="tm-person" data-id="${m.id}">Edytuj</button></div>`; }).join("");
-    return U.head("Osoby w zespole", "Osoby nie mają kont w aplikacji: zadania i wpisy czasu wpisujesz za nie Ty. Osoby nie są usuwane (zadania i czas na nie wskazują), nieaktywna znika z list wyboru.", `<button class="btn primary" data-act="tm-person">+ Dodaj osobę</button>`)
-      + (ms.length ? `<div class="tmpeople">${cards}</div>` : U.empty("Brak osób. Dodaj pierwszą, np. Nikodem lub Alicja.", ""));
+    return U.head("Osoby w zespole", "Osoby nie mają kont w aplikacji: zadania i wpisy czasu wpisujesz za nie Ty. Osoby nie są usuwane (zadania i czas na nie wskazują), nieaktywna znika z list wyboru.", `<button class="btn primary" data-act="tm-person">Dodaj osobę</button>`)
+      + (ms.length ? `<div class="tmpeople">${cards}</div>` : U.empty("Brak osób. Dodaj pierwszą.", ""));
   };
   CT.actions["tm-person"] = (el) => {
     const m = el && el.dataset && el.dataset.id ? R().get("team", el.dataset.id) : null;

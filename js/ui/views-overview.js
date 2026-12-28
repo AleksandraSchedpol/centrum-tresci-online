@@ -7,7 +7,7 @@
   const SCOL = { w_realizacji: "#1F5F5C", w_kolejce: "#B8832F", pomysly: "#7A6A9A", wykonane: "#4C8B5E" };
   const PCOL = { "A+": "#4A1E3F", B: "#2B63B8", C: "#3C9AA0", D: "#9AA9AE" };
   const sLabel = (s) => U.label(C.taskStatuses, s);
-  const fd = (d) => (d ? `${d.slice(8)}.${d.slice(5, 7)}.${d.slice(2, 4)}` : "");
+  const fd = CT.dates.fmtNear;
   const sd = (d) => `${d.slice(8)}.${d.slice(5, 7)}`;
   const DOW = (d) => D.DOWS[(D.dow(d) + 6) % 7];
   const dl = (d) => `${DOW(d)} ${sd(d)}`;
@@ -49,7 +49,7 @@
     return `<h2 class="sh" id="przeglad-tygodnia">Cotygodniowe potwierdzenie zadań</h2>
       <div class="ovrhd"><div class="tkring${items.length ? "" : " none"}" style="--p:${pc}"><b>${done.length}/${items.length}</b></div><div><h3>Tydzień ${fd(a)} – ${fd(b)}</h3><p class="muted small">${pend.length ? `Do sprawdzenia: ${pend.length}` : items.length ? "Przegląd zakończony ✓ Kolejny od poniedziałku." : "Brak zadań do przeglądu."}</p></div>
         <span class="grow"></span><label class="fsel"><span>Pytaj od</span><select data-act-change="rv-day">${[[1, "poniedziałku"], [2, "wtorku"], [3, "środy"], [4, "czwartku"], [5, "piątku"]].map(([v, l]) => `<option value="${v}" ${Number(R().settings().taskReviewDay) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
-      <div class="notice">Aplikacja przypomina po otwarciu, od wybranego dnia, aż wszystkie zadania zostaną sprawdzone. To nie jest powiadomienie w tle. Przypomnienie e-mailem to osobny, planowany krok (Etap 2/3).</div>
+      <div class="notice">Aplikacja przypomina po otwarciu, od wybranego dnia, aż wszystkie zadania zostaną sprawdzone. To nie jest powiadomienie w tle. Przypomnienie e-mailem jest planowane.</div>
       ${pend.length ? `<div class="ovrg">${pend.map((x) => card(x, false)).join("")}</div>` : items.length ? `<div class="ovdone">Wszystkie zadania sprawdzone. Dobra robota.</div>` : ""}
       ${done.length ? `<button class="tkbh ovokh" data-act="ov-ok-toggle" style="--c:#4C8B5E"><span class="ar">${ov().okOpen ? "▼" : "▶"}</span><h2>Sprawdzone w tym tygodniu</h2><span class="cnt">${done.length}</span></button>${ov().okOpen ? `<div class="ovrg">${done.map((x) => card(x, true)).join("")}</div>` : ""}` : ""}`;
   }

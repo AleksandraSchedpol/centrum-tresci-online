@@ -54,8 +54,20 @@
     const off = !!R().settings().sceneOff; const eve = evening || isDark();
     const sum = total ? `${done} z ${total} ${U.plural(total, "sprawy", "spraw", "spraw")} za Tobą${A.late.length ? `, ${A.late.length} po terminie` : ""}` : "Na dziś nic nie zaplanowano";
     /* „Światło na ścianie”: grafika (img/baner-*.svg) jest tłem z CSS, klasa eve wybiera wersję ciemną (po 18 i w trybie ciemnym) */
-    return `<section class="zhero${eve ? " eve" : ""}${off ? " off" : ""}"><div class="tx"><h1>${evening ? "Dobry wieczór" : "Dzień dobry"}, <span>${second}</span></h1><p>${sum}</p></div><button class="zfold" data-act="day-scene" aria-pressed="${off}">${off ? "Pokaż grafikę" : "Zwiń"}</button></section>`;
+    return `<section class="zhero${eve ? " eve" : ""}${off ? " off" : ""}"><div class="tx"><h1>${evening ? "Dobry wieczór" : "Dzień dobry"}, <span>${second}</span></h1><p>${sum}</p></div><div class="zhacts"><button class="zfold" data-act="day-plan">Kopiuj plan dnia</button><button class="zfold" data-act="day-scene" aria-pressed="${off}">${off ? "Pokaż grafikę" : "Zwiń"}</button></div></section>`;
   }
+  /* Plan dnia jako tekst: te same dane co ekran (dayAgenda). Zakres z Ustawienia > Przypomnienia (settings.briefing.scope). */
+  U.dayPlan = () => {
+    const t = D.today(); const A = RL().dayAgenda(); const sc = R().settings().briefing.scope || {}; const pub = (x) => x.kind !== "task"; const t2 = D.addDays(t, 2);
+    const line = (x, d) => `- ${d ? `${D.fmtDay(x.date)}: ` : ""}${x.title} (${[x.person, ...x.sub.split(" · ")].filter(Boolean).join(", ")})`;
+    const secs = [["late", "Po terminie", A.late.map((x) => line(x))], ["today", "Publikacje na dziś", A.today.filter(pub).map((x) => line(x))], ["tasks", "Zadania na dziś", A.today.filter((x) => !pub(x)).map((x) => line(x))],
+      ["team", "Zespół, czeka na mnie", A.team.map((x) => line(x))], ["next2", "Kolejne 2 dni", A.week.filter((x) => x.date <= t2).map((x) => line(x, true))]].filter(([k, , l]) => sc[k] !== false && l.length);
+    return [`Plan dnia: ${D.DOW_FULL[D.dow(t)]}, ${D.fmtFull(t)}`, "", ...(secs.length ? secs.flatMap(([, n, l]) => [n + ":", ...l, ""]) : ["Na dziś nic nie zaplanowano."])].join("\n").trim();
+  };
+  CT.actions["day-plan"] = async () => {
+    const txt = U.dayPlan(); let ok = true; try { await navigator.clipboard.writeText(txt); } catch (e) { ok = false; }
+    U.dialog(`<h2>${ok ? "Plan dnia skopiowany" : "Plan dnia"}</h2><p class="muted">${ok ? "Możesz go wkleić do wiadomości albo notatek." : "Przeglądarka nie pozwoliła skopiować tekstu. Zaznacz go i skopiuj ręcznie."} Zakres ustawisz w Ustawienia > Przypomnienia.</p><textarea class="copybox" rows="14" readonly aria-label="Plan dnia">${esc(txt)}</textarea><div class="dfoot"><span class="grow"></span><button class="btn primary" data-act="dlg-close">Zamknij</button></div>`, { wide: true });
+  };
   CT.actions["day-scene"] = () => R().setSettings({ sceneOff: !R().settings().sceneOff });
   function tasksPanel(A, closed) {
     const cur = [...A.late, ...A.today].filter((x) => x.kind === "task"); const next = A.week.filter((x) => x.kind === "task");
@@ -93,7 +105,7 @@
     const foot = [A.noPlan ? `<a href="#/dashboard/zadania">Zadania w realizacji bez planu i terminu: ${A.noPlan}</a>` : "", gaps ? `<a href="#/dashboard/start">Kanały poniżej minimum w tym tygodniu: ${gaps}</a>` : ""].filter(Boolean).join("");
     return `${hero(A, closed.n)}
       ${cf ? `<div class="notice zflt"><span>Posty tylko z kanału <b>${esc(R().chName(cf))}</b>. Zadania i zespół widzisz w całości.</span><button class="btn small ghost" data-act="set-channel" data-id="all">Pokaż wszystkie kanały</button></div>` : ""}
-      <div class="z3">${tasksPanel(A, closed)}${socialPanel(A, closed)}${teamPanel(A)}</div>${U.reviewBanner()}${weekTiles()}${foot ? `<p class="zfoot">${foot}</p>` : ""}`;
+      <div class="z3">${tasksPanel(A, closed)}${socialPanel(A, closed)}${teamPanel(A)}</div>${U.runStrip()}${U.reviewBanner()}${weekTiles()}${foot ? `<p class="zfoot">${foot}</p>` : ""}`;
   };
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (/^#\/dashboard\/przeglad/.test(location.hash)) CT.render(); });
 

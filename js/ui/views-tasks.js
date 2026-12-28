@@ -7,7 +7,7 @@
   const st = () => (U.state.tk = U.state.tk || { col: { wykonane: true, archiwum: true }, open: {}, card: null, draft: null, snap: "", moveOpen: false, closing: false });
   const PCOL = { "A+": "#4A1E3F", B: "#2B63B8", C: "#3C9AA0", D: "#9AA9AE" };
   const SCOL = { w_realizacji: "#1F5F5C", w_kolejce: "#B8832F", pomysly: "#7A6A9A", wykonane: "#4C8B5E", archiwum: "#8A949A" };
-  const fd = (d) => (d ? `${d.slice(8)}.${d.slice(5, 7)}.${d.slice(2, 4)}` : "");
+  const fd = CT.dates.fmtNear;
   const lists = () => R().settings().taskLists || {};
   const strOpts = (arr, cur, blank) => (blank ? `<option value="">${esc(blank)}</option>` : "")
     + (cur && !(arr || []).includes(cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : "")
@@ -97,8 +97,8 @@
       const col = s.col[x.key]; const tot = x.it.reduce((a, t) => { const p = RL().taskProgress(t); return [a[0] + (p ? p.done : 0), a[1] + (p ? p.total : 0)]; }, [0, 0]);
       return `<div class="tkband" style="--c:${x.c}"><button class="tkbh" data-act="tk-col" data-key="${esc(x.key)}" aria-expanded="${!col}"><span class="ar">${col ? "▶" : "▼"}</span><h2>${esc(x.name)}</h2><span class="cnt">${x.it.length}</span>${tot[1] ? `<span class="tkmeter"><i style="width:${(tot[0] / tot[1]) * 100}%"></i></span><small>${tot[0]} z ${tot[1]} kroków</small>` : ""}</button>${col ? "" : x.it.map((t) => row(t, by)).join("") || `<p class="muted small tkempty">Brak zadań dla wybranych filtrów.</p>`}${x.key === "posty" && !col ? `<p class="muted small tkempty">Wyliczane z postów, nie są zapisywane. Kroki odhaczają się same po uzupełnieniu posta. ${postHidden ? `<button class="btn small ghost" data-act="tk-pall">Pokaż jeszcze ${postHidden} z dalszym terminem</button>` : s.pAll ? `<button class="btn small ghost" data-act="tk-pall">Tylko do 14 dni</button>` : ""}</p>` : ""}</div>`;
     };
-    return U.head("Moje zadania", `${D.fmtFull(D.today())} · praca własna. Puste pola są ukryte; na dole zadania wyliczane z postów (tylko do odczytu).`, `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button><button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)
-      + (U.reviewBanner ? U.reviewBanner() : "") + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę z pliku CSV.", `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button> <button class="btn primary" data-act="tk-new">+ Nowe zadanie</button>`)) + lpBar();
+    return U.head("Moje zadania", `${D.fmtFull(D.today())} · praca własna. Puste pola są ukryte; na dole zadania wyliczane z postów (tylko do odczytu).`, `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button><button class="btn primary" data-act="tk-new">Dodaj zadanie</button>`)
+      + (U.reviewBanner ? U.reviewBanner() : "") + (all.length ? focusStrip(all) + filters + secs.map(band).join("") : U.empty("Brak zadań. Dodaj pierwsze albo zaimportuj listę z pliku CSV.", `<button class="btn ghost" data-act="tk-import">Importuj z CSV</button> <button class="btn primary" data-act="tk-new">Dodaj zadanie</button>`)) + lpBar();
   };
   CT.actions["tk-toggle"] = (el) => { const s = st(); s.open[el.dataset.id] = !s.open[el.dataset.id]; CT.render(); };
   CT.actions["tk-status"] = (el) => {

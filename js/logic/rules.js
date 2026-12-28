@@ -120,6 +120,9 @@ CT.rules = (() => {
     m.forEach((l) => l.sort((a, b) => b.date.localeCompare(a.date))); return m;
   }
   const topicUses = (id) => (id && topicIndex().get(id)) || [];
+  /* Status tematu do pokazania: po publikacji „W planie” zmienia się w „Wykorzystany”, chyba że kolejne użycie jest w planie. Wyliczane, nie zapisywane,
+     więc temat zostaje na listach wyboru i można go użyć ponownie. */
+  const topicStatus = (t, uses = topicUses(t.id)) => (t.status === "w_planie" && uses.length && uses.every((u) => u.state === "used") ? "wykorzystany" : t.status);
   const daysApart = (a, b) => Math.round((D.toUTC(a) - D.toUTC(b)) / 86400000);
   /* Najbliższe użycie tematu na jednym z kanałów w odstępie krótszym niż topicRepeatDays od daty (w obie strony). skipPost: post, którego dotyczy pytanie. */
   function topicRepeat(uses, channelIds, date, skipPost = "") {
@@ -530,5 +533,5 @@ CT.rules = (() => {
 
   return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamAttention,
     FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, relDay, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
-    topicIndex, topicUses, topicRepeat, dayAgenda, closedIn, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, fixedDays, weekMin, minWarnWeek, byMin, slotDays, hasRhythm, hasGfx, planState, nlState, publications, needsAttention, fileChecks, engagement };
+    topicIndex, topicUses, topicStatus, topicRepeat, dayAgenda, closedIn, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, fixedDays, weekMin, minWarnWeek, byMin, slotDays, hasRhythm, hasGfx, planState, nlState, publications, needsAttention, fileChecks, engagement };
 })();

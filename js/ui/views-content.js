@@ -15,7 +15,7 @@
     { k: "pillarId", label: "Filar treści", type: "select", options: () => U.opt.pillars() },
     { k: "brandId", label: "Marka", type: "select", options: () => U.opt.brands() },
     { k: "priority", label: "Priorytet", type: "select", options: C.priorities },
-    { k: "status", label: "Status", type: "select", options: C.topicStatuses, req: true },
+    { k: "status", label: "Status", type: "select", options: C.topicStatuses, req: true, hint: "Po publikacji temat sam pokazuje się jako „Wykorzystany”. Ręcznie wybierz ten status, gdy chcesz go ukryć na listach wyboru." },
     { k: "targets", label: "Przeznaczenie", type: "multi", options: C.topicTargets },
     { k: "channelIds", label: "Docelowe kanały social media", type: "multi", options: () => U.opt.channels() },
     { k: "nlListIds", label: "Listy newsletterowe", type: "multi", options: () => R().list("nlLists").map((l) => [l.id, l.name]) },
@@ -41,7 +41,7 @@
     const dowShort = (d) => D.DOW_FULL[D.dow(d)];
     U.dialog(`<form class="dform ptform" novalidate>
       <h2>Zaplanuj tematy</h2>
-      <p class="muted">Wpisz same tematy: treść i grafikę dodasz później. Aplikacja przypomni o uzupełnieniu, gdy termin się zbliży (Ustawienia › Powiadomienia i briefing).</p>
+      <p class="muted">Wpisz same tematy: treść i grafikę dodasz później. Aplikacja przypomni o uzupełnieniu, gdy termin się zbliży (Ustawienia › Przypomnienia).</p>
       <div class="fgrid"><div class="field"><label>Kanał</label><select data-pt="channel">${opts(channels.map((c) => [c.id, c.name]), chId)}</select></div>
         <div class="field"><label>Format</label><select data-pt="format">${opts([...feedFormats, "Stories"].map((f) => [f, f]), preset.stories ? "Stories" : "Post")}</select></div></div>
       <datalist id="pt-topics">${topics.map((t) => { const s = U.useShort(ix.get(t.id) || []); return `<option value="${esc(t.title)}"${s ? ` label="${esc(`${t.title} (${s})`)}"` : ""}></option>`; }).join("")}</datalist>
@@ -106,14 +106,14 @@
     const useCell = (t) => { const l = uses(t); const idle = (t.postIds || []).filter((id) => { const p = R().get("posts", id); return p && p.topicId === t.id && !l.some((u) => u.postId === id); });
       const miss = l.length ? chs.filter((c) => !l.some((u) => u.channelId === c.id)).map((c) => c.name) : [];
       return `${l.length ? U.useList(l) : idle.length ? "" : "<span class='muted'>jeszcze nie</span>"}${idle.map((id) => `<small class="muted tpidle"><a href="#/post/${id}" data-stop>${esc(U.nameOf("posts", id, "title"))}</a>, anulowany lub bez terminu</small>`).join("")}${miss.length ? `<small class="muted tpmiss">Nie było na: ${esc(miss.join(", "))}</small>` : ""}`; };
-    const rows = R().list("topics", (t) => (t.targets || ["social"]).includes("social") && (!bf || !t.brandId || t.brandId === bf) && (!f("brand") || t.brandId === f("brand")) && (!f("status") || t.status === f("status"))
+    const rows = R().list("topics", (t) => (t.targets || ["social"]).includes("social") && (!bf || !t.brandId || t.brandId === bf) && (!f("brand") || t.brandId === f("brand")) && (!f("status") || RL().topicStatus(t, uses(t)) === f("status"))
       && (!f("priority") || t.priority === f("priority")) && (!f("pillar") || t.pillarId === f("pillar")) && U.match(f("q"), t.title, t.description, t.hook, t.notes))
       .sort(SORT[f("sort")] || byNew);
     return U.head("Bank tematów", "Pomysły do wykorzystania. Utwórz post z tematu albo rozplanuj kilka naraz w Harmonogramie (Więcej › Zaplanuj tematy): temat zostaje w banku z powiązaniem.", `<button class="btn primary" data-act="quick-topic">Dodaj temat</button>`)
       + `<div class="filters">${U.filterSearch(V)}${bf ? "" : U.filterSelect(V, "brand", "Marka", U.opt.brands())}${U.filterSelect(V, "pillar", "Filar", U.opt.pillars())}${U.filterSelect(V, "status", "Status", C.topicStatuses)}${U.filterSelect(V, "priority", "Priorytet", C.priorities)}${U.filterSelect(V, "sort", "Kolejność", [["old", "Najdawniej używane"], ["recent", "Ostatnio używane"]], "Ostatnio dodane")}</div>`
       + (rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Temat</th><th>Marka</th><th>Filar</th><th>Kanały</th><th>Priorytet</th><th>Status</th><th>Użycie</th><th></th></tr></thead><tbody>
         ${rows.map((t) => `<tr class="click" data-act="topic-edit" data-id="${t.id}"><td><b>${esc(t.title)}</b>${t.hook ? `<br><small class="muted">${esc(t.hook)}</small>` : ""}</td><td>${esc(U.nameOf("brands", t.brandId))}</td><td>${esc(U.nameOf("pillars", t.pillarId))}</td>
-          <td class="small">${(t.channelIds || []).map((id) => esc(R().chName(id))).join(", ")}</td><td>${esc(U.label(C.priorities, t.priority))}</td><td>${esc(U.label(C.topicStatuses, t.status))}</td>
+          <td class="small">${(t.channelIds || []).map((id) => esc(R().chName(id))).join(", ")}</td><td>${esc(U.label(C.priorities, t.priority))}</td><td>${esc(U.label(C.topicStatuses, RL().topicStatus(t, uses(t))))}</td>
           <td class="tpcell">${useCell(t)}</td>
           <td><button class="btn small" data-act="topic-post" data-id="${t.id}">${uses(t).length ? "Użyj ponownie" : "Utwórz post"}</button></td></tr>`).join("")}
       </tbody></table></div>` : U.empty("Brak tematów spełniających filtry.", `<button class="btn primary" data-act="quick-topic">Dodaj temat</button>`));
@@ -179,7 +179,7 @@
     const bf = RL().brandFilter();
     const items = R().list("assets", (a) => (!bf || !a.brandId || a.brandId === bf) && (!f("type") || a.type === f("type")) && (!f("brand") || a.brandId === f("brand")) && (!f("source") || a.source === f("source"))
       && U.match(f("q"), a.name, a.description, (a.tags || []).join(" "), a.license)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return U.head("Biblioteka materiałów", "Grafiki, zdjęcia, wideo i PDF używane w publikacjach. Pliki są w pamięci tej przeglądarki (IndexedDB), nie w kopii danych JSON.",
+    return U.head("Biblioteka materiałów", `Grafiki, zdjęcia, wideo i PDF używane w publikacjach. ${CT.remote && CT.remote.enabled() ? "Pliki są zapisane na Twoim koncie" : "Pliki są w pamięci tej przeglądarki"}, a kopia danych ich nie zawiera.`,
         `<label class="btn primary">Dodaj pliki<input type="file" multiple hidden accept="image/*,video/*,application/pdf" data-act-change="lib-upload"></label>`)
       + `<div class="filters">${U.filterSearch(V, "Nazwa, tag, opis…")}${U.filterSelect(V, "type", "Typ", [["image", "Grafika"], ["video", "Wideo"], ["pdf", "PDF"], ["inny", "Inne"]])}${bf ? "" : U.filterSelect(V, "brand", "Marka", U.opt.brands())}${U.filterSelect(V, "source", "Źródło", C.assetSources)}</div>`
       + (items.length ? `<div class="libgrid">${items.map((a) => { const used = R().assetUsage(a.id).length;

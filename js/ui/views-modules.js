@@ -1,4 +1,4 @@
-/* Brand Center, Workspace, Marketing Performance, AI Content Assistant, Ustawienia. */
+/* Brand Center, Akceptacje, Komentarze, Historia, Powiadomienia, Marketing Performance, AI Content Assistant, Ustawienia. */
 (() => {
   const U = CT.ui, D = CT.dates, esc = U.esc, C = CT.config;
   const R = () => CT.repo;
@@ -154,8 +154,8 @@
   CT.actions["comp-new"] = () => U.openForm({ title: "Nowa marka do obserwacji", fields: COMP_FIELDS, onSave: (v) => R().add("competitors", v, "cp") });
   CT.actions["comp-edit"] = (el) => { const c = R().get("competitors", el.dataset.id); U.openForm({ title: "Edytuj", fields: COMP_FIELDS, values: c, onSave: (v) => R().update("competitors", c.id, v), onDelete: () => R().remove("competitors", c.id) }); };
 
-  /* ================= WORKSPACE ================= */
-  CT.views["workspace/akceptacje"] = () => {
+  /* ================= AKCEPTACJE, KOMENTARZE, HISTORIA, POWIADOMIENIA ================= */
+  CT.views["studio/akceptacje"] = () => {
     const V = "akceptacje"; const f = (k) => U.filterVal(V, k);
     const st = f("status") || "do_akceptacji";
     const isAppr = R().role() === "przelozony";
@@ -175,7 +175,7 @@
   };
 
 
-  CT.views["workspace/komentarze"] = () => {
+  CT.views["studio/komentarze"] = () => {
     const V = "komentarze"; const st = U.filterVal(V, "st") || "open";
     const cms = R().list("comments", (c) => { const v = R().get("versions", c.versionId); return v && RL().inFilter(v) && !c.parentId && (st === "all" || (st === "open" ? !c.resolved : c.resolved)); })
       .sort((a, b) => b.at.localeCompare(a.at));
@@ -188,7 +188,7 @@
         : U.empty("Brak komentarzy."));
   };
 
-  CT.views["workspace/historia"] = () => {
+  CT.views["ustawienia/historia"] = () => {
     const V = "historia"; const q = U.filterVal(V, "q"); const type = U.filterVal(V, "type");
     const evs = R().list("versions", RL().inFilter).flatMap((v) => (v.history || []).map((e) => ({ e, v })))
       .filter(({ e, v }) => (!type || e.type === type) && U.match(q, e.desc, e.user, R().postTitle(v)))
@@ -202,7 +202,7 @@
       </tbody></table></div>` : U.empty("Brak zdarzeń."));
   };
 
-  CT.views["workspace/powiadomienia"] = () => {
+  CT.views["konto/powiadomienia"] = () => {
     const role = R().role(); const t = D.today(); const tm = D.addDays(t, 1);
     const ns = R().list("notifications", (n) => n.forRole === role).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 100);
     const vs = R().list("versions", (v) => RL().inFilter(v) && !RL().FINAL.includes(v.status));
@@ -210,7 +210,7 @@
     vs.filter((v) => v.date === tm && !["zatwierdzony", "zaplanowany"].includes(v.status)).forEach((v) => live.push({ status: v.status, title: R().postTitle(v), sub: `${R().chName(v.channelId)}: publikacja jutro, post nie jest zatwierdzony`, route: `post/${v.postId}?v=${v.id}` }));
     vs.filter((v) => RL().isLate(v)).forEach((v) => live.push({ status: RL().displayStatus(v), title: R().postTitle(v), sub: `${R().chName(v.channelId)}: opóźnienie, termin ${D.fmtDay(v.date)}`, route: `post/${v.postId}?v=${v.id}` }));
     RL().tasksDueBy(D.addDays(t, -1)).forEach((k) => live.push({ status: null, title: k.title, sub: `Zadanie po terminie (${D.fmtDay(RL().taskDue(k))})`, route: `zadania/lista?task=${k.id}` }));
-    return U.head("Powiadomienia", `Powiadomienia w aplikacji dla roli: ${esc(R().userLabel())}. Wysyłka e-mail będzie możliwa w Etapie 3.`, ns.some((n) => !n.read) ? `<button class="btn" data-act="nt-all">Oznacz wszystkie jako przeczytane</button>` : "")
+    return U.head("Powiadomienia", `Powiadomienia w aplikacji dla roli: ${esc(R().userLabel())}. Wysyłka e-mailem jest planowana.`, ns.some((n) => !n.read) ? `<button class="btn" data-act="nt-all">Oznacz wszystkie jako przeczytane</button>` : "")
       + `<section class="card"><h2>Na teraz <span class="cnt">${live.length}</span></h2>${U.listItems(live, "Brak terminów wymagających reakcji.")}</section>`
       + `<section class="card"><h2>Zdarzenia</h2>${ns.length ? `<ul class="alist">${ns.map((n) => `<li class="${n.read ? "read" : "unread"}"><button data-act="nt-open" data-id="${n.id}"><i class="dot${n.read ? " hollow" : ""}" style="--s:var(--wine)"></i><span><b>${esc(n.text)}</b><small>${D.fmtTs(n.at)}</small></span></button></li>`).join("")}</ul>` : `<p class="muted small">Brak powiadomień.</p>`}</section>`;
   };
@@ -360,7 +360,7 @@
           <td>${U.num(x.r.reach)}</td><td>${U.num(x.r.impressions)}</td><td>${U.num(x.r.reactions)}</td><td>${U.num(x.r.comments)}</td><td>${U.num(x.r.shares)}</td><td>${U.num(x.r.clicks)}</td><td><b>${fmtPct(x.er)}</b></td></tr>`).join("")}
         </tbody></table></div></section>` : "";
 
-    return U.head("Analityka", "Wyniki opublikowanych postów w czytelnej formie. Liczby wpisujesz ręcznie albo wczytujesz z eksportu CSV z Meta Business Suite (Ustawienia > Dane i kopia). Automatyczne pobieranie to Etap 3.", helpBtn)
+    return U.head("Analityka", "Wyniki opublikowanych postów w czytelnej formie. Liczby wpisujesz ręcznie albo wczytujesz z eksportu CSV z Meta Business Suite (Ustawienia > Dane i kopia). Automatyczne pobieranie jest planowane.", helpBtn)
       + help
       + `<div class="filters"><label class="fsel"><span>Okres</span><select data-filter="${V}.m"><option value="30d" ${sel === "30d" || !/^\d{4}-\d{2}$/.test(sel) ? "selected" : ""}>Ostatnie 30 dni</option>${months.map(([m, l]) => `<option value="${m}" ${m === sel ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>`
       + (src ? `<p class="muted small asrc">Źródło danych: ${esc(src)}. To wartości łączne od publikacji do dnia pobrania danych.</p>` : "")
@@ -448,7 +448,7 @@
   CT.views["performance/reklamy"] = () => {
     const V = "reklamy"; const f = (k) => U.filterVal(V, k); const bf = RL().brandFilter();
     const cs = R().list("campaigns", (c) => (!bf || c.brandId === bf) && (!f("brand") || c.brandId === f("brand")) && (!f("status") || c.status === f("status"))).sort((a, b) => (b.start || "").localeCompare(a.start || ""));
-    return U.head("Reklamy i kampanie", "Plan kampanii, kreacje i wyniki wpisywane ręcznie. Integracje z API reklamowym to Etap 3.", `<button class="btn primary" data-act="quick-campaign">Dodaj kampanię</button>`)
+    return U.head("Reklamy i kampanie", "Plan kampanii, kreacje i wyniki wpisywane ręcznie. Automatyczne pobieranie wyników jest planowane.", `<button class="btn primary" data-act="quick-campaign">Dodaj kampanię</button>`)
       + `<div class="filters">${bf ? "" : U.filterSelect(V, "brand", "Marka", U.opt.brands())}${U.filterSelect(V, "status", "Status", C.campaignStatuses)}</div>`
       + (cs.length ? `<div class="stack">${cs.map((c) => { const k = kpi(c);
           return `<article class="card"><div class="cardhead"><button class="linkbtn strong" data-act="camp-edit" data-id="${c.id}">${esc(c.name)}</button><span class="tag">${esc(U.label(C.campaignStatuses, c.status))}</span></div>
@@ -495,7 +495,7 @@
     const fx = [["Generator pomysłów", "Propozycje tematów na podstawie filarów, okazji i Księgi marek."], ["Generator postów", "Szkic tekstu wersji kanałowej z tematu i celu."],
       ["Adaptacja do kanałów", "Jedna treść przepisana na Facebook, Instagram i LinkedIn."], ["CTA i hashtagi", "Warianty wezwań do działania i zestawy hashtagów."],
       ["Scenariusze Reels i wideo", "Scenariusz z listą ujęć do modułu Wideo."], ["Prompty do grafiki i wideo", "Prompty do narzędzi AI zgodne z zasadami marki."]];
-    return U.head("AI Content Assistant", "Moduł planowany. W Etapie 1 aplikacja nie łączy się z żadnym modelem AI, więc niczego tu nie generuje.")
+    return U.head("AI Content Assistant", "Moduł planowany. Aplikacja nie łączy się z żadnym modelem AI, więc niczego tu nie generuje.")
       + `<div class="notice">Gdy moduł zostanie podłączony, będzie korzystał z Księgi marek, filarów i Banku tematów. Do tego czasu treści przygotowujesz w karcie posta.</div>`
       + `<div class="pillgrid">${fx.map(([t, d]) => `<div class="card planned"><h3>${esc(t)}</h3><p class="small">${esc(d)}</p><span class="tag">Planowane</span></div>`).join("")}</div>`;
   };
@@ -521,7 +521,7 @@
   const RH = ["perWeek", "preferredTime", "feedDaysOn", "feedDays", "storiesDays", "noFeedWeekend", "storiesPerDay"];
   const flatCh = (c) => ({ ...c, ...(c.rhythm || {}) });
   const packCh = (v) => { const out = { ...v, rhythm: {} }; v.perWeek = Math.max(0, Math.round(Number(v.perWeek) || 0)) || null; RH.forEach((k) => { out.rhythm[k] = v[k]; delete out[k]; }); return out; };
-  CT.views["ustawienia/kanaly"] = () => U.head("Kanały i rytm publikacji", "Profile w panelu po prawej. Minimum postów w tygodniu widać w Harmonogramie. Ostrzeżenia tylko informują, niczego nie blokują.", `<button class="btn primary" data-act="ch-new">Dodaj kanał</button>`)
+  CT.views["ustawienia/kanaly"] = () => U.head("Kanały i rytm publikacji", "Kanały z lewego panelu. Minimum postów w tygodniu widać w Harmonogramie. Ostrzeżenia tylko informują, niczego nie blokują.", `<button class="btn primary" data-act="ch-new">Dodaj kanał</button>`)
     + `<div class="tblwrap"><table class="tbl"><thead><tr><th>Kanał</th><th>Marka</th><th>Platforma</th><th>Rytm</th><th>Status</th></tr></thead><tbody>${R().list("channels").sort((a, b) => (a.order || 0) - (b.order || 0)).map((c) => { const r = c.rhythm || {};
       const rh = [r.perWeek ? `minimum ${r.perWeek} ${U.plural(r.perWeek, "post", "posty", "postów")} w tygodniu` : "", RL().fixedDays(c).length ? "stałe dni: " + r.feedDays.map((d) => D.DOWS[(d + 6) % 7]).join(", ") : "", (r.storiesDays || []).length ? "stories: " + r.storiesDays.map((d) => D.DOWS[(d + 6) % 7]).join(", ") : "", r.noFeedWeekend ? "weekend tylko stories" : "", r.storiesPerDay ? `maks. ${r.storiesPerDay} stories/dzień` : ""].filter(Boolean).join("; ");
       return `<tr class="click" data-act="ch-edit" data-id="${c.id}"><td>${U.mono(c, "sm")} <b>${esc(c.name)}</b></td><td>${esc(U.nameOf("brands", c.brandId))}</td><td>${esc(CT.config.platforms[c.platform] ? CT.config.platforms[c.platform].label : c.platform)}</td><td class="small">${esc(rh || "nie ustawiono")}</td><td>${c.active === false ? "Do decyzji" : "Aktywny"}</td></tr>`; }).join("")}</tbody></table></div>`;
@@ -532,13 +532,13 @@
 
   CT.views["ustawienia/uzytkownicy"] = () => {
     const s = R().settings();
-    return U.head("Użytkownicy i role", "Etap 1 działa na jednym urządzeniu. Gdy akceptacja jest włączona, przełącznik ról w panelu kanałów służy wyłącznie do demonstracji widoków: to nie jest logowanie ani zabezpieczenie dostępu.")
+    return U.head("Użytkownicy i role", "Aplikacja działa na jednym koncie. Gdy akceptacja jest włączona, przełącznik ról w lewym panelu służy wyłącznie do demonstracji widoków: to nie jest logowanie ani zabezpieczenie dostępu.")
       + `<section class="card"><h2>Akceptacja przez przełożonego: ${RL().approval() ? "włączona" : "wstrzymana"}</h2>
-        <p class="muted small">${RL().approval() ? "W panelu kanałów są przycisk Akceptacja i przełącznik roli, w Workspace zakładka Akceptacje, a posty przechodzą przez kroki akceptacji." : "Pracujesz sama: w interfejsie nie ma akceptacji ani przełącznika ról. Post idzie szkic, w przygotowaniu, zaplanowany, opublikowany. Dane i mechanizm akceptacji zostają w aplikacji."}</p>
+        <p class="muted small">${RL().approval() ? "W panelu kanałów są przycisk Akceptacja i przełącznik roli, w Content Studio zakładki Akceptacje i Komentarze, a posty przechodzą przez kroki akceptacji." : "Pracujesz sama: w interfejsie nie ma akceptacji ani przełącznika ról. Post idzie szkic, w przygotowaniu, zaplanowany, opublikowany. Dane i mechanizm akceptacji zostają w aplikacji."}</p>
         <div class="dfoot"><span class="grow"></span><button class="btn" data-act="approval-toggle">${RL().approval() ? "Wstrzymaj akceptację" : "Włącz akceptację"}</button></div></section>`
       + `<section class="card"><form id="usersform">${U.fieldsHtml([{ k: "smm", label: "Nazwa roli: Social Media Manager", req: true }, { k: "przelozony", label: "Nazwa roli: Przełożony", req: true }], s.users)}
         <div class="dfoot"><span class="grow"></span><button class="btn primary" type="submit">Zapisz</button></div></form>
-        <p class="muted small">Prawdziwe konta, logowanie i uprawnienia wymagają wspólnej bazy danych (Etap 2).</p></section>`;
+        <p class="muted small">Osobne konta i uprawnienia dla innych osób są planowane.</p></section>`;
   };
   CT.actions["approval-toggle"] = () => {
     const on = !RL().approval();
@@ -561,21 +561,16 @@
     const vst = document.getElementById("vst").value.split("\n").map((x) => x.trim()).filter(Boolean);
     R().setSettings({ statusOverrides: ov, videoStatuses: vst.length ? vst : CT.config.defaultVideoStatuses.slice() }); U.toast("Zapisano statusy."); }); };
 
-  const BRIEF_FIELDS = [
-    { k: "enabled", label: "Briefing włączony (na razie widok w aplikacji)", type: "checkbox" }, { k: "time", label: "Godzina wysyłki", type: "time" },
-    { k: "days", label: "Dni tygodnia", type: "days" }, { k: "recipient", label: "Odbiorca (e-mail)", type: "email" }, { k: "onlyAlerts", label: "Wysyłaj tylko, gdy są alerty", type: "checkbox" },
-    { section: "Zakres informacji" },
-    { k: "s_today", label: "Publikacje na dziś", type: "checkbox" }, { k: "s_confirm", label: "Wymagające potwierdzenia", type: "checkbox" }, { k: "s_late", label: "Opóźnione", type: "checkbox" },
-    { k: "s_approvals", label: "Oczekujące na akceptację", type: "checkbox" }, { k: "s_fixes", label: "Poprawki", type: "checkbox" }, { k: "s_tasks", label: "Zadania na dziś", type: "checkbox" }, { k: "s_next2", label: "Kolejne 2 dni", type: "checkbox" },
-  ];
+  /* Zakres planu dnia: te same klucze co w dawnym briefingu (settings.briefing.scope), więc wcześniejsze wybory zostają. */
+  const PLAN_FIELDS = [["today", "Publikacje na dziś"], ["late", "Sprawy po terminie"], ["tasks", "Zadania na dziś"], ["team", "Zespół: co czeka na Ciebie"], ["next2", "Kolejne 2 dni"]].map(([k, label]) => ({ k: "s_" + k, label, type: "checkbox" }));
   CT.views["ustawienia/powiadomienia"] = () => {
-    const b = R().settings().briefing; const vals = { ...b }; Object.entries(b.scope || {}).forEach(([k, v]) => { vals["s_" + k] = v; });
-    return U.head("Powiadomienia i briefing", "Przypomnienia o uzupełnieniu postów i konfiguracja porannego briefingu. Automatyczna wysyłka e-mail wymaga serwera i dostawcy poczty: zostanie podłączona w Etapie 3, ustawienia już się zapisują.")
+    const sc = R().settings().briefing.scope || {}; const vals = {}; PLAN_FIELDS.forEach((f) => { vals[f.k] = sc[f.k.slice(2)] !== false; });
+    return U.head("Przypomnienia", "Kiedy aplikacja przypomina o uzupełnieniu postów i co trafia do planu dnia.")
       + `<section class="card"><h2>Przypomnienia o uzupełnieniu posta</h2>
         <p class="muted">Kiedy temat w planie nie ma jeszcze treści lub grafiki, a do publikacji zostało tyle dni albo mniej, post jest mocniej podświetlony w Harmonogramie, trafia na listę „Do zrobienia teraz” i na kafel „Czeka na realizację”. Starsze tematy zostają w planie bez ponaglania.</p>
         <form id="remindform" class="remindrow"><label for="remindDays">Przypominaj, gdy do publikacji zostało</label><input id="remindDays" type="number" min="1" max="60" step="1" value="${esc(String(RL().remindDays()))}" aria-describedby="remindhint"><span>dni lub mniej</span><button class="btn primary" type="submit">Zapisz</button></form>
         <p id="remindhint" class="muted small">Wartość od 1 do 60. Domyślnie 10 dni.</p></section>
-      <section class="card"><form id="briefform">${U.fieldsHtml(BRIEF_FIELDS.filter((f) => RL().approval() || !["s_approvals", "s_fixes"].includes(f.k)), vals)}<div class="dfoot"><a class="btn ghost" href="#/dashboard/briefing">Zobacz briefing</a><span class="grow"></span><button class="btn primary" type="submit">Zapisz</button></div></form></section>`;
+      <section class="card"><h2>Plan dnia</h2><p class="muted">Co kopiuje przycisk „Kopiuj plan dnia” na ekranie Mój dzień.</p><form id="briefform">${U.fieldsHtml(PLAN_FIELDS, vals)}<div class="dfoot"><span class="grow"></span><button class="btn primary" type="submit">Zapisz</button></div></form></section>`;
   };
   CT.afterRender["ustawienia/powiadomienia"] = () => {
     const rf = document.getElementById("remindform");
@@ -585,15 +580,15 @@
       R().setSettings({ remindDays: n }); U.toast(`Zapisano: przypomnienie ${n} dni przed publikacją.`);
     });
     const f = document.getElementById("briefform"); if (!f) return; f.addEventListener("submit", (e) => {
-    e.preventDefault(); const v = U.readFields(f, BRIEF_FIELDS); const scope = {};
-    Object.keys(v).filter((k) => k.startsWith("s_")).forEach((k) => { scope[k.slice(2)] = v[k]; delete v[k]; });
-    R().setSettings({ briefing: { ...v, scope } }); U.toast("Zapisano ustawienia briefingu."); }); };
+    e.preventDefault(); const v = U.readFields(f, PLAN_FIELDS); const b = R().settings().briefing; const scope = { ...(b.scope || {}) };
+    Object.keys(v).forEach((k) => { scope[k.slice(2)] = v[k]; });
+    R().setSettings({ briefing: { ...b, scope } }); U.toast("Zapisano zakres planu dnia."); }); };
 
   CT.views["ustawienia/dane"] = () => {
     const kb = (CT.storage.sizeBytes() / 1024).toFixed(0);
     const demo = R().list("posts", (p) => p.demo).length + R().list("topics", (t) => t.demo).length + R().list("tasks", (t) => t.demo).length;
     const rem = CT.remote && CT.remote.enabled();
-    return U.head("Dane i kopia", rem ? "Dane są zapisane w Supabase na Twoim koncie. Kopię JSON warto robić dodatkowo, zanim zmienisz dużo naraz." : "Etap 1 zapisuje dane w tej przeglądarce na tym komputerze. Wyczyszczenie danych przeglądarki usuwa też dane aplikacji: rób kopię regularnie.")
+    return U.head("Dane i kopia", rem ? "Dane są zapisane w Supabase na Twoim koncie. Kopię JSON warto robić dodatkowo, zanim zmienisz dużo naraz." : "Dane są zapisane w tej przeglądarce na tym komputerze. Wyczyszczenie danych przeglądarki usuwa też dane aplikacji: rób kopię regularnie.")
       + `<div class="grid2"><section class="card"><h2>Kopia zapasowa</h2><p class="small">Plik JSON z postami, wersjami, historią, tematami, zadaniami, kampaniami i ustawieniami. <b>Nie zawiera plików z Biblioteki materiałów.</b></p>
           <div class="btnrow"><button class="btn primary" data-act="data-export">Pobierz kopię</button><label class="btn">Przywróć z kopii<input type="file" accept="application/json,.json" hidden data-act-change="data-import"></label></div>
           <p class="muted small">Rozmiar danych: ${kb} KB.</p></section>

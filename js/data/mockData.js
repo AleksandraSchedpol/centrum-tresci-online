@@ -8,11 +8,11 @@ CT.mockData = {
       remindDays: 10,
       approvalEnabled: false,
       users: { smm: "Social Media Manager", przelozony: "Przełożony" },
-      statusOverrides: {}, taskReviewDay: 1,
+      statusOverrides: {}, taskReviewDay: 1, shownTabs: [],
       taskLists: JSON.parse(JSON.stringify(CT.config.taskListDefaults)),
       videoStatuses: CT.config.defaultVideoStatuses.slice(),
       briefing: { enabled: false, time: "08:15", days: [1, 2, 3, 4, 5], recipient: "", onlyAlerts: false,
-        scope: { today: true, confirm: true, late: true, approvals: true, fixes: true, tasks: true, next2: true } },
+        scope: { today: true, confirm: true, late: true, approvals: true, fixes: true, tasks: true, team: true, next2: true } },
     };
   },
 
@@ -163,7 +163,7 @@ CT.mockData = {
       meta: { schemaVersion: CT.config.schemaVersion, createdAt: now, updatedAt: now, tasksV2: true, taskListsV2: true },
       settings: this.defaultSettings(),
       brands, channels, pillars, topics, posts, versions, comments: [], assets: [], videos: [], tasks, campaigns: [],
-      formats, events, competitors: [], gfxTemplates: this.gfxTemplateSeed(now), analytics: [], notifications: [], newsletters: [], nlLists: [], team: [],
+      formats, events, competitors: [], gfxTemplates: this.gfxTemplateSeed(now), analytics: [], notifications: [], newsletters: [], nlLists: [], team: [], shortcuts: [], checklists: [],
     };
   },
 };

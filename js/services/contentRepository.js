@@ -5,7 +5,7 @@
 CT.repo = (() => {
   const D = CT.dates;
   const COLLS = ["brands", "channels", "pillars", "topics", "posts", "versions", "comments", "assets", "videos",
-    "tasks", "campaigns", "formats", "events", "competitors", "analytics", "notifications", "newsletters", "nlLists", "gfxTemplates", "team"];
+    "tasks", "campaigns", "formats", "events", "competitors", "analytics", "notifications", "newsletters", "nlLists", "gfxTemplates", "team", "shortcuts", "checklists"];
   let db = null;
   const subs = new Set();
   const loadHooks = new Set();
@@ -500,6 +500,52 @@ CT.repo = (() => {
     db.notifications = [];
     commit();
   }
+  /* --- skróty i checklisty --- */
+  const oneLine = (s) => String(s || "").trim().replace(/\s+/g, " ");
+  function saveShortcut(id, v) {
+    const kind = v.kind === "path" ? "path" : "link"; const name = oneLine(v.name); let address = String(v.address || "").trim();
+    if (!name) return { ok: false, error: "Podaj nazwę skrótu." };
+    if (!address) return { ok: false, error: kind === "path" ? "Podaj ścieżkę." : "Podaj adres strony." };
+    if (kind === "link") {
+      /* tylko http i https: adres trafia do linku, więc nic innego nie przepuszczamy */
+      if (/^([a-z]:\\|\\\\|file:)/i.test(address)) return { ok: false, error: "To wygląda na folder z dysku. Wybierz rodzaj „Folder albo plik na dysku”." };
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(address)) address = "https://" + address;
+      let u = null; try { u = new URL(address); } catch (e) { u = null; }
+      if (!u || !["http:", "https:"].includes(u.protocol) || !u.hostname.includes(".") || u.username || u.password) return { ok: false, error: "To nie jest poprawny adres strony. Przykład: https://www.canva.com" };
+      address = u.href;
+    }
+    const o = { name, kind, address, note: oneLine(v.note) };
+    return { ok: true, item: id ? update("shortcuts", id, o) : add("shortcuts", o, "sc") };
+  }
+  function deleteShortcut(id) {
+    db.shortcuts = db.shortcuts.filter((s) => s.id !== id);
+    db.checklists.forEach((l) => { if (l.steps.some((s) => s.shortcutId === id)) { l.steps.forEach((s) => { if (s.shortcutId === id) s.shortcutId = null; }); l.updatedAt = D.nowISO(); } });
+    commit();
+  }
+  function saveChecklist(id, v) {
+    const cur = id ? get("checklists", id) : null; const name = oneLine(v.name);
+    const steps = (v.steps || []).map((s) => ({ id: s.id || uid("st"), title: oneLine(s.title), shortcutId: s.shortcutId && get("shortcuts", s.shortcutId) ? s.shortcutId : null })).filter((s) => s.title);
+    if (!name) return { ok: false, error: "Podaj nazwę checklisty." };
+    if (!steps.length) return { ok: false, error: "Dodaj co najmniej jeden krok." };
+    if (!cur) return { ok: true, item: add("checklists", { name, steps, run: null, lastDoneAt: null }, "cl") };
+    const run = cur.run ? { ...cur.run, done: cur.run.done.filter((x) => steps.some((s) => s.id === x)) } : null;
+    return { ok: true, item: update("checklists", id, { name, steps, run }) };
+  }
+  function deleteChecklist(id) { remove("checklists", id); }
+  function startChecklist(id) { const l = get("checklists", id); return l && !l.run ? update("checklists", id, { run: { startedAt: D.nowISO(), done: [] } }) : l; }
+  function toggleStep(id, stepId, on) {
+    const l = get("checklists", id); if (!l || !l.run || !l.steps.some((s) => s.id === stepId)) return null;
+    const done = l.run.done.filter((x) => x !== stepId); if (on) done.push(stepId);
+    return update("checklists", id, { run: { ...l.run, done } });
+  }
+  function finishChecklist(id) {
+    const l = get("checklists", id); if (!l || !l.run) return { ok: false, left: 0 };
+    const left = l.steps.filter((s) => !l.run.done.includes(s.id)).length; if (left) return { ok: false, left };
+    update("checklists", id, { run: null, lastDoneAt: D.nowISO() }); return { ok: true, left: 0 };
+  }
+  function dropChecklist(id) { const l = get("checklists", id); if (!l || !l.run) return null; const run = l.run; update("checklists", id, { run: null }); return run; }
+  function restoreRun(id, run) { const l = get("checklists", id); if (!l || l.run) return null; return update("checklists", id, { run: { ...run, done: run.done.filter((x) => l.steps.some((s) => s.id === x)) } }); }
+
   /* --- zadania (model v2) --- */
   const TASK_FIELDS = ["title", "description", "status", "priority", "owner", "brandId", "channelId", "postId", "campaignId", "assetId",
     "group", "taskBrand", "direction", "type", "salesChannel", "start", "hard", "partner", "requester", "www", "effort", "due", "eta", "planFrom", "planTo",
@@ -696,7 +742,8 @@ CT.repo = (() => {
     applyFeedOrderToDates, schedule, setTemplate, setGfxReady, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
     markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
     saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport,
-    addTimeEntry, removeTimeEntry, saveMember, deleteTeamTask, markHandedOver };
+    addTimeEntry, removeTimeEntry, saveMember, deleteTeamTask, markHandedOver,
+    saveShortcut, deleteShortcut, saveChecklist, deleteChecklist, startChecklist, toggleStep, finishChecklist, dropChecklist, restoreRun };
   const guarded = {};
   Object.entries(writers).forEach(([k, fn]) => { guarded[k] = (...a) => { assertFresh(); return fn(...a); }; });
 

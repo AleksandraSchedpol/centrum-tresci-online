@@ -81,7 +81,7 @@
     const next = all.filter((n) => n.date && n.date >= t && !["wyslany", "anulowany"].includes(n.status)).sort((a, b) => a.date.localeCompare(b.date))[0];
     const sentM = all.filter((n) => n.status === "wyslany" && n.date && n.date.startsWith(ym)).length;
     const sentP = all.filter((n) => n.status === "wyslany" && n.date && n.date.startsWith(D.addMonths(ym, -1))).length;
-    const chip = lf ? (R().get("nlLists", lf) || {}).name : "Wszystkie listy";
+    const chip = lf ? (R().get("nlLists", lf) || {}).name : false;
     const tiles = `<div class="ptiles">
       ${U.tile({ tone: "pink", key: "nl-prep", label: "W przygotowaniu", value: prep.length, sub: "pomysły i wydania w pracy", chip, on: focus === "nl-prep" })}
       ${U.tile({ tone: "sage", key: "nl-month", label: `Zaplanowane: ${D.MONTHS[Number(ym.slice(5)) - 1].toLowerCase()}`, value: inMonth.length, sub: "wydania z datą w miesiącu", chip, on: focus === "nl-month" })}
@@ -120,7 +120,7 @@
   /* ================= BANK TEMATÓW NEWSLETTERA ================= */
   CT.views["newsletter/tematy"] = () => {
     const V = "nltematy"; const f = (k) => U.filterVal(V, k);
-    const rows = nlTopics().filter((t) => (!f("list") || (t.nlListIds || []).includes(f("list"))) && (!f("status") || t.status === f("status")) && U.match(f("q"), t.title, t.description, t.notes))
+    const rows = nlTopics().filter((t) => (!f("list") || (t.nlListIds || []).includes(f("list"))) && (!f("status") || CT.rules.topicStatus(t) === f("status")) && U.match(f("q"), t.title, t.description, t.notes))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return U.head("Bank tematów newslettera", "Ten sam Bank tematów co w social media: temat może służyć obu kanałom. Tu widzisz tematy przeznaczone na newsletter.",
         `<button class="btn primary" data-act="nl-topic-new">Dodaj temat</button>`)
@@ -128,7 +128,7 @@
       + (rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Temat</th><th>Listy</th><th>Status</th><th>Wydania</th><th></th></tr></thead><tbody>
         ${rows.map((t) => `<tr class="click" data-act="topic-edit" data-id="${t.id}"><td><b>${esc(t.title)}</b>${t.description ? `<br><small class="muted">${esc(t.description)}</small>` : ""}${t.notes ? `<br><small class="warntext">${esc(t.notes)}</small>` : ""}</td>
           <td class="small">${(t.nlListIds || []).map((id) => esc((R().get("nlLists", id) || {}).name || "")).join(", ") || "<span class='muted'>brak</span>"}</td>
-          <td>${esc(U.label(C.topicStatuses, t.status))}</td>
+          <td>${esc(U.label(C.topicStatuses, CT.rules.topicStatus(t)))}</td>
           <td class="small">${(t.nlIds || []).map((id) => R().get("newsletters", id)).filter(Boolean).map((n) => `${esc(listOf(n).short || "")}: ${n.date ? D.fmtDay(n.date) : "bez terminu"}`).join("<br>") || "<span class='muted'>brak</span>"}</td>
           <td><button class="btn small" data-act="nl-from-topic" data-id="${t.id}">Zaplanuj wydanie</button></td></tr>`).join("")}
       </tbody></table></div>` : U.empty("Brak tematów newsletterowych.", `<button class="btn primary" data-act="nl-topic-new">Dodaj temat</button>`));

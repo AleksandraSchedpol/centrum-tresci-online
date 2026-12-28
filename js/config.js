@@ -15,28 +15,40 @@ CT.config = {
 
   /* Struktura zakładek: grupa (górny pasek) → zakładki (drugi pasek). */
   nav: [
-    { id: "dashboard", label: "Dziś", tabs: [["przeglad", "Mój dzień"], ["zadania", "Mapa tygodnia"], ["start", "Przegląd social media"], ["briefing", "Poranny briefing"]] },
+    { id: "dashboard", label: "Dziś", tabs: [["przeglad", "Mój dzień"], ["zadania", "Mapa tygodnia"], ["start", "Przegląd social media"]] },
     { id: "zadania", label: "Moje zadania", tabs: [["lista", "Lista zadań"], ["raport", "Raport zadań"]] },
     { id: "team", label: "Team", tabs: [["tablica", "Tablica tygodnia"], ["rozliczenie", "Rozliczenie działów"], ["osoby", "Osoby"]] },
     { id: "studio", label: "Content Studio", tabs: [
       ["harmonogram", "Harmonogram"], ["posty", "Karty postów"], ["feed", "Podgląd feedu"],
-      ["biblioteka", "Biblioteka materiałów"], ["tematy", "Bank tematów"], ["archiwum", "Archiwum"] ] },
+      ["biblioteka", "Biblioteka materiałów"], ["tematy", "Bank tematów"], ["archiwum", "Archiwum"],
+      ["akceptacje", "Akceptacje"], ["komentarze", "Komentarze"] ] },
     { id: "wideo", label: "Wideo", tabs: [["produkcja", "Produkcja wideo"]] },
     { id: "newsletter", label: "Newslettery", tabs: [
       ["plan", "Plan wysyłek"], ["tematy", "Bank tematów"], ["grafiki", "Grafiki"], ["statystyki", "Statystyki"], ["listy", "Listy"] ] },
     { id: "brand", label: "Marka", tabs: [
       ["marki", "Księga marek"], ["filary", "Filary komunikacji"], ["formaty", "Biblioteka formatów"],
       ["szablony", "Szablony grafik"], ["okazje", "Kalendarz okazji"], ["konkurencja", "Konkurencja"] ] },
-    { id: "workspace", label: "Workspace", tabs: [
-      ["akceptacje", "Akceptacje"], ["komentarze", "Komentarze"],
-      ["historia", "Historia działań"], ["powiadomienia", "Powiadomienia"] ] },
+    { id: "skroty", label: "Skróty i checklisty", tabs: [["lista", "Skróty i checklisty"]] },
     { id: "performance", label: "Analityka", tabs: [
       ["analityka", "Przegląd"], ["raporty", "Raporty"], ["reklamy", "Reklamy i kampanie"], ["budzety", "Budżety"] ] },
     { id: "ai", label: "Asystent AI", tabs: [["asystent", "Asystent treści"]] },
     { id: "ustawienia", label: "Ustawienia", tabs: [
       ["marki", "Marki"], ["kanaly", "Kanały i rytm"], ["uzytkownicy", "Użytkownicy i role"],
-      ["statusy", "Statusy"], ["powiadomienia", "Powiadomienia i briefing"], ["dane", "Dane i kopia"] ] },
+      ["statusy", "Statusy"], ["powiadomienia", "Przypomnienia"], ["zakladki", "Zakładki"], ["historia", "Historia działań"], ["dane", "Dane i kopia"] ] },
+    { id: "konto", label: "Powiadomienia", tabs: [["powiadomienia", "Powiadomienia"]] }, /* bez pozycji w pasku: wejście przez dzwonek i menu konta */
   ],
+  /* Zakładki domyślnie ukryte. Włącza się je w Ustawienia > Zakładki (settings.shownTabs). Otwarte z adresu albo z wyszukiwarki działają zawsze. */
+  optionalTabs: [
+    { r: "studio/feed", name: "Podgląd feedu", where: "Content Studio", hint: "Układ postów jak na profilu." },
+    { r: "studio/komentarze", name: "Komentarze", where: "Content Studio", hint: "Wątki ze wszystkich postów. Bez tej zakładki komentarze są na karcie posta." },
+    { r: "brand/konkurencja", name: "Konkurencja", where: "Marka", hint: "Notatki o profilach konkurencji." },
+    { r: "performance/budzety", name: "Budżety", where: "Analityka", hint: "Budżety i wydatki kampanii." },
+    { r: "ai/asystent", name: "Asystent AI", where: "Pasek boczny", hint: "Moduł planowany, nie łączy się jeszcze z żadnym AI." },
+  ],
+  /* Zakładki przydatne tylko przy włączonej akceptacji przełożonego. */
+  approvalTabs: ["studio/akceptacje", "studio/komentarze"],
+  /* Stare adresy (zakładki w przeglądarce, linki) prowadzą w nowe miejsca. */
+  redirects: { "studio/wideo": "wideo/produkcja", "dashboard/briefing": "dashboard/przeglad", "workspace": "skroty/lista", "workspace/akceptacje": "studio/akceptacje", "workspace/komentarze": "studio/komentarze", "workspace/historia": "ustawienia/historia", "workspace/powiadomienia": "konto/powiadomienia", "ai": "ai/asystent" },
 
   platforms: {
     facebook: { label: "Facebook", short: "f" },

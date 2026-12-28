@@ -4,7 +4,7 @@
   const U = CT.ui; const C = CT.config; const D = CT.dates;
   const R = () => CT.repo; const RL = () => CT.rules; const esc = U.esc;
   const st = () => (U.state.rp = U.state.rp || { scope: "active", period: "month", from: "", to: "" });
-  const fd = (d) => (d ? `${d.slice(8)}.${d.slice(5, 7)}.${d.slice(2, 4)}` : "");
+  const fd = CT.dates.fmtNear;
   const WAW = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" });
   const dayOf = (iso) => WAW.format(new Date(iso));
   /* Dzień ostatniego przejścia do „Wykonane” (z historii); brak zdarzenia (np. import) = "". */
@@ -55,7 +55,7 @@
     };
     const scopeName = s.scope === "active" ? "aktywne zadania (W realizacji i W kolejce)" : s.scope === "done" ? `zadania wykonane ${fd(a)} – ${fd(b)}` : "wszystkie zadania (bez archiwum)";
     return U.head("Raport zadań", `${D.fmtFull(today)} · ${esc(scopeName)}. Zadania z postów nie są tu liczone.`,
-      `<button class="btn ghost" data-act="rp-csv">Pobierz CSV</button><button class="btn ghost" data-act="rp-print">Drukuj / PDF</button><button class="btn ghost" disabled title="Planowane: Etap 2/3">Wysyłka e-mailem · Planowane</button>`)
+      `<button class="btn ghost" data-act="rp-csv">Pobierz CSV</button><button class="btn ghost" data-act="rp-print">Drukuj / PDF</button><button class="btn ghost" disabled title="Planowane">Wysyłka e-mailem · Planowane</button>`)
       + bar + `<div class="rpkpi">${kpi(total, "zadań w raporcie")}${kpi(doneIn, "wykonanych w okresie")}${kpi(late, "po terminie", late ? "bad" : "")}${kpi(moved.length, "z przesuniętym terminem")}${kpi(moved.length ? (mv / moved.length).toFixed(1).replace(".", ",") : "0", "przesunięć na takie zadanie")}</div>`
       + (total ? `<div class="rpg">${DIMS.map(panel).join("")}</div>` : U.empty("Brak zadań w wybranym zakresie. Zmień zakres albo okres.", ""))
       + (s.scope === "done" && !doneIn ? `<p class="muted small">Daty ukończenia pochodzą z historii zadania. Zadania zaimportowane jako wykonane bez zdarzenia są widoczne tylko w zakresie „Wszystkie”.</p>` : "");
