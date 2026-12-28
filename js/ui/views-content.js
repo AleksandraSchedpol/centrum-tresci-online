@@ -96,35 +96,91 @@
     });
   };
   CT.actions["plan-topics"] = (el) => CT.forms.planTopics({ channelId: el.dataset.ch || "", stories: el.dataset.stories === "1", date: el.dataset.date || "" });
+  /* Kolejność pytań jak przy planowaniu: najpierw kanał (ten sam filtr co w lewym pasku), potem grupa tematu.
+     Grupę liczy CT.rules.topicGroup() z posta i newslettera, nic nie jest zapisywane. */
+  const TB = "tematy";
+  const TB_TABS = [["free", "Do wzięcia"], ["plan", "W planie"], ["fresh", "Niedawno użyte"], ["off", "Odłożone"], ["all", "Wszystkie"]];
+  const TB_SORT = [["new", "Ostatnio dodane"], ["old", "Najdawniej używane"], ["recent", "Ostatnio używane"], ["az", "Alfabetycznie"]];
+  const tb = () => (U.state.tb = U.state.tb || { open: "", all: {}, more: false, focus: "" });
+  const tbExtra = () => ["brand", "priority", "status", "sort"].filter((k) => U.filterVal(TB, k)).length;
   CT.views["studio/tematy"] = () => {
-    const V = "tematy"; const f = (k) => U.filterVal(V, k);
-    const bf = RL().brandFilter(); const ix = RL().topicIndex(); const uses = (t) => ix.get(t.id) || []; const last = (t) => (uses(t)[0] || {}).date || "";
-    const chs = R().list("channels", (c) => c.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0));
-    /* Najdawniej używane: najpierw tematy bez użycia i planu, potem od najstarszej daty. */
-    const byNew = (a, b) => b.createdAt.localeCompare(a.createdAt); const SORT = { old: (a, b) => last(a).localeCompare(last(b)) || byNew(a, b), recent: (a, b) => last(b).localeCompare(last(a)) || byNew(a, b) };
-    /* Post bez aktywnej publikacji (same anulowane wersje) nie jest użyciem, ale powiązanie zostaje widoczne. */
-    const useCell = (t) => { const l = uses(t); const idle = (t.postIds || []).filter((id) => { const p = R().get("posts", id); return p && p.topicId === t.id && !l.some((u) => u.postId === id); });
-      const miss = l.length ? chs.filter((c) => !l.some((u) => u.channelId === c.id)).map((c) => c.name) : [];
-      return `${l.length ? U.useList(l) : idle.length ? "" : "<span class='muted'>jeszcze nie</span>"}${idle.map((id) => `<small class="muted tpidle"><a href="#/post/${id}" data-stop>${esc(U.nameOf("posts", id, "title"))}</a>, anulowany lub bez terminu</small>`).join("")}${miss.length ? `<small class="muted tpmiss">Nie było na: ${esc(miss.join(", "))}</small>` : ""}`; };
-    const rows = R().list("topics", (t) => (t.targets || ["social"]).includes("social") && (!bf || !t.brandId || t.brandId === bf) && (!f("brand") || t.brandId === f("brand")) && (!f("status") || RL().topicStatus(t, uses(t)) === f("status"))
-      && (!f("priority") || t.priority === f("priority")) && (!f("pillar") || t.pillarId === f("pillar")) && U.match(f("q"), t.title, t.description, t.hook, t.notes))
-      .sort(SORT[f("sort")] || byNew);
-    return U.head("Bank tematów", "Pomysły do wykorzystania. Utwórz post z tematu albo rozplanuj kilka naraz w Harmonogramie (Więcej › Zaplanuj tematy): temat zostaje w banku z powiązaniem.", `<button class="btn primary" data-act="quick-topic">Dodaj temat</button>`)
-      + `<div class="filters">${U.filterSearch(V)}${bf ? "" : U.filterSelect(V, "brand", "Marka", U.opt.brands())}${U.filterSelect(V, "pillar", "Filar", U.opt.pillars())}${U.filterSelect(V, "status", "Status", C.topicStatuses)}${U.filterSelect(V, "priority", "Priorytet", C.priorities)}${U.filterSelect(V, "sort", "Kolejność", [["old", "Najdawniej używane"], ["recent", "Ostatnio używane"]], "Ostatnio dodane")}</div>`
-      + (rows.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>Temat</th><th>Marka</th><th>Filar</th><th>Kanały</th><th>Priorytet</th><th>Status</th><th>Użycie</th><th></th></tr></thead><tbody>
-        ${rows.map((t) => `<tr class="click" data-act="topic-edit" data-id="${t.id}"><td><b>${esc(t.title)}</b>${t.hook ? `<br><small class="muted">${esc(t.hook)}</small>` : ""}</td><td>${esc(U.nameOf("brands", t.brandId))}</td><td>${esc(U.nameOf("pillars", t.pillarId))}</td>
-          <td class="small">${(t.channelIds || []).map((id) => esc(R().chName(id))).join(", ")}</td><td>${esc(U.label(C.priorities, t.priority))}</td><td>${esc(U.label(C.topicStatuses, RL().topicStatus(t, uses(t))))}</td>
-          <td class="tpcell">${useCell(t)}</td>
-          <td><button class="btn small" data-act="topic-post" data-id="${t.id}">${uses(t).length ? "Użyj ponownie" : "Utwórz post"}</button></td></tr>`).join("")}
-      </tbody></table></div>` : U.empty("Brak tematów spełniających filtry.", `<button class="btn primary" data-act="quick-topic">Dodaj temat</button>`));
+    const f = (k) => U.filterVal(TB, k); const s = tb(); const cf = RL().channelFilter(); const bf = RL().brandFilter(); const days = C.topicRepeatDays;
+    const tab = f("tab") || "free"; const ix = RL().topicIndex(); const dr = RL().topicDrafts();
+    const uses = (t) => ix.get(t.id) || []; const drafts = (t) => dr.get(t.id) || [];
+    /* Bez kanału liczy się użycie gdziekolwiek, po wybraniu kanału tylko użycie na nim. */
+    const here = (t) => (cf ? uses(t).filter((u) => u.channelId === cf) : uses(t));
+    const last = (t) => (here(t).find((u) => u.state !== "plan") || {}).date || ""; const next = (t) => here(t).filter((u) => u.state === "plan").map((u) => u.date).sort()[0] || "9999";
+    const chs = R().list("channels", (c) => c.active !== false || c.id === cf).sort((a, b) => (a.order || 0) - (b.order || 0)); const chName = cf ? R().chName(cf) : "";
+
+    const list = R().list("topics", (t) => (t.targets || ["social"]).includes("social") && (!bf || !t.brandId || t.brandId === bf) && (bf || !f("brand") || t.brandId === f("brand")) && (!f("status") || RL().topicStatus(t, uses(t)) === f("status"))
+      && (!f("priority") || t.priority === f("priority")) && (!f("pillar") || t.pillarId === f("pillar")) && U.match(f("q"), t.title, t.description, t.hook, t.notes));
+    const grp = new Map(list.map((t) => [t.id, RL().topicGroup(t, uses(t), drafts(t), cf || "")])); const inTab = (k) => (k === "all" ? list.slice() : list.filter((t) => grp.get(t.id) === k));
+
+    /* --- kolejność --- */
+    const PR = C.priorities.map(([k]) => k); const pr = (t) => { const i = PR.indexOf(t.priority); return i < 0 ? PR.length : i; }; const target = (t) => (cf && (t.channelIds || []).includes(cf) ? 0 : 1);
+    const any = (t) => (here(t)[0] || {}).date || ""; const byNew = (a, b) => b.createdAt.localeCompare(a.createdAt); const az = (a, b) => a.title.localeCompare(b.title, "pl");
+    const picked = { new: byNew, az, old: (a, b) => any(a).localeCompare(any(b)) || byNew(a, b), recent: (a, b) => any(b).localeCompare(any(a)) || byNew(a, b) }[f("sort")];
+
+    /* --- wiersz --- */
+    const useTag = (u) => { const ch = R().get("channels", u.channelId); return `<span class="${u.state}" title="${esc(U.useWhere(u))}">${U.platBadge(u.kind === "newsletter" ? "newsletter" : ch ? ch.platform : "")}<i class="tb-vh">${esc(U.useWhere(u))}: </i>${u.state === "plan" ? "w planie " : ""}${esc(D.fmtNear(u.date))}${u.state === "late" ? ", niepotwierdzony" : ""}</span>`; };
+    const useCell = (t) => { const l = uses(t); const d = drafts(t).length; return l.slice(0, 3).map(useTag).join("") + (l.length > 3 ? `<span>i ${l.length - 3} wcześniej</span>` : "") + (d ? "<span class=\"plan\">w przygotowaniu, bez terminu</span>" : "") || "<span>jeszcze nie był użyty</span>"; };
+    /* Post z samymi anulowanymi wersjami nie jest użyciem, ale powiązanie zostaje widoczne. */
+    const idle = (t) => (t.postIds || []).filter((id) => { const p = R().get("posts", id); return p && p.topicId === t.id && !uses(t).some((u) => u.postId === id) && !drafts(t).some((x) => x.postId === id); });
+    const detail = (t) => {
+      const info = [["Opis", t.description], ["Pomysł / hook", t.hook], ["Cel", t.goal], ["Uwagi", t.notes], ["Przeznaczony na", (t.channelIds || []).map((id) => R().chName(id)).filter(Boolean).join(", ")]].filter((x) => x[1]);
+      const where = [...uses(t).map((u) => `<li class="${u.state}"><a href="#/${esc(u.route)}" title="${esc(u.title)}">${esc(U.useWhere(u))}</a> <small>${esc(U.useWhen(u))}</small></li>`), ...drafts(t).map((x) => `<li><a href="#/${esc(x.route)}" title="${esc(x.title)}">${esc(x.kind === "newsletter" ? "Newsletter" : R().chName(x.channelId) || "Post bez kanału")}</a> <small>w przygotowaniu, bez terminu</small></li>`), ...idle(t).map((id) => `<li><a href="#/post/${id}">${esc(U.nameOf("posts", id, "title"))}</a> <small>anulowany</small></li>`)];
+      const free = chs.filter((c) => (!t.brandId || c.brandId === t.brandId) && !uses(t).some((u) => u.channelId === c.id) && !drafts(t).some((x) => x.channelId === c.id));
+      return `<div class="tb-det" id="tb-${t.id}"><div>${info.map(([k, v]) => `<h3>${k}</h3><p>${esc(v)}</p>`).join("") || `<p class="muted">Ten temat nie ma jeszcze opisu.</p>`}</div>
+        <div>${where.length ? `<h3>Gdzie i kiedy</h3><ul>${where.join("")}</ul>` : ""}${free.length ? `<h3>${uses(t).length ? "Tu jeszcze nie był, utwórz post na" : "Utwórz post na"}</h3><div class="tb-new">${free.map((c) => `<button class="btn small" data-act="topic-post" data-id="${t.id}" data-ch="${c.id}">${U.platBadge(c.platform)}${esc(c.name)}</button>`).join("")}</div>` : ""}</div>
+        <div class="tb-acts"><button class="btn small" data-act="topic-edit" data-id="${t.id}">Edytuj temat</button>${grp.get(t.id) === "off" ? "" : `<button class="btn small" data-act="tb-off" data-id="${t.id}">Odłóż na później</button>`}</div></div>`; };
+    const row = (t) => { const on = s.open === t.id; const p = R().get("pillars", t.pillarId); const off = grp.get(t.id) === "off";
+      const meta = [t.priority === "wysoki" ? "<em>Wysoki priorytet</em>" : "", esc(p ? p.name : "Bez filaru"), bf ? "" : esc(U.nameOf("brands", t.brandId)), tab === "all" || off || f("status") ? esc(U.label(C.topicStatuses, RL().topicStatus(t, uses(t)))) : ""].filter(Boolean).join(" · ");
+      return `<li class="tb-r${on ? " on" : ""}" data-topic="${t.id}"><div class="tb-l"><button class="tb-t" data-act="tb-open" data-id="${t.id}" aria-expanded="${on}"${on ? ` aria-controls="tb-${t.id}"` : ""}${p && p.color ? ` style="--c:${esc(p.color)}"` : ""}><i></i><span><b>${esc(t.title)}</b><small>${meta}</small></span></button><div class="tb-u">${useCell(t)}</div>${off ? `<button class="btn small" data-act="tb-back" data-id="${t.id}">Przywróć</button>` : `<button class="btn small" data-act="topic-post" data-id="${t.id}" data-ch="${cf || ""}">${uses(t).length ? "Użyj ponownie" : "Utwórz post"}</button>`}</div>${on ? detail(t) : ""}</li>`; };
+    const group = (key, title, note, l, max) => { if (!l.length) return ""; const full = s.all[key] || l.length <= max + 2;
+      return `<section class="tb-g" data-tbg="${key}"><header><h2>${title} <span class="cnt">${l.length}</span></h2>${note ? `<small>${esc(note)}</small>` : ""}</header><ul>${(full ? l : l.slice(0, max)).map(row).join("")}</ul>${full ? "" : `<button class="btn small" data-act="tb-all" data-key="${key}" data-max="${max}">Pokaż pozostałe (${l.length - max})</button>`}</section>`; };
+
+    /* --- treść zakładki --- */
+    const L = inTab(tab); const flt = !!(f("q") || f("pillar") || tbExtra()); let body;
+    if (!L.length) body = flt && list.length ? `<div class="emptybox"><p>Pasujące tematy są w innej zakładce.</p><button class="btn" data-act="tb-tab" data-key="all">Pokaż wszystkie pasujące (${list.length})</button></div>`
+      : flt ? U.empty("Brak tematów dla tych filtrów.", `<button class="btn" data-act="tb-clear">Wyczyść filtry</button>`)
+        : U.empty({ free: "Nie ma teraz tematów do wzięcia. Dodaj nowy albo sprawdź odłożone.", plan: "Żaden temat nie jest teraz w planie.", fresh: `Żaden temat nie był użyty w ostatnich ${days} dniach.`, off: "Nie ma odłożonych tematów.", all: "Bank jest jeszcze pusty." }[tab], tab === "free" || tab === "all" ? `<button class="btn primary" data-act="quick-topic">Dodaj temat</button>` : "");
+    else if (tab === "free") body = group("old", "Dawno nie było", `${cf ? `Ostatnio na kanale ${chName}` : "Ostatnie użycie"} ponad ${days} dni temu${picked ? "" : ", najdawniejsze na górze"}`, L.filter(last).sort(picked || ((a, b) => last(a).localeCompare(last(b)))), 6)
+      + group("never", cf ? "Jeszcze nie na tym kanale" : "Jeszcze nieużywane", picked ? "" : cf ? "Najpierw przeznaczone na ten kanał, potem według priorytetu" : "Wysoki priorytet na górze", L.filter((t) => !last(t)).sort(picked || ((a, b) => target(a) - target(b) || pr(a) - pr(b) || byNew(a, b))), 8);
+    else if (tab === "plan") body = group("plan", "W planie", picked ? "" : "Od najbliższej publikacji, na końcu posty bez terminu", L.sort(picked || ((a, b) => next(a).localeCompare(next(b)))), 20);
+    else if (tab === "fresh") body = group("fresh", "Niedawno użyte", `W ostatnich ${days} dniach. Przy ponownym użyciu na tym samym kanale zobaczysz ostrzeżenie`, L.sort(picked || ((a, b) => last(b).localeCompare(last(a)))), 20);
+    else if (tab === "off") body = group("off", "Odłożone", "Nie ma ich w propozycjach, w każdej chwili możesz je przywrócić", L.sort(picked || az), 20);
+    else body = group("all", "Wszystkie tematy", "", L.sort(picked || az), 15);
+
+    const pill = (act, key, on, html) => `<button class="pill${on ? " on" : ""}" data-act="${act}" data-key="${key}" aria-pressed="${on}">${html}</button>`; const ex = tbExtra();
+    return U.head("Bank tematów", "Wybierz kanał, a zobaczysz, co możesz na nim teraz opublikować.", `<button class="btn" data-act="plan-topics" data-ch="${cf || ""}">Zaplanuj kilka naraz</button><button class="btn primary" data-act="quick-topic">Dodaj temat</button>`)
+      + `<div class="tb-q" role="group" aria-label="Kanał">${pill("tb-chan", "all", !cf, "Dowolny kanał")}${chs.map((c) => pill("tb-chan", c.id, cf === c.id, U.platBadge(c.platform) + esc(c.name))).join("")}</div>
+      <div class="tb-f${s.more ? " more" : ""}">${U.filterSearch(TB, "Słowo z tematu lub opisu")}${U.filterSelect(TB, "pillar", "Filar", U.opt.pillars())}<button class="btn" data-act="tb-more" aria-expanded="${s.more}">${s.more ? "Mniej filtrów" : "Więcej filtrów"}${ex ? ` (${ex})` : ""}</button></div>
+      ${s.more ? `<div class="tb-m">${bf ? "" : U.filterSelect(TB, "brand", "Marka", U.opt.brands())}${U.filterSelect(TB, "priority", "Priorytet", C.priorities)}${U.filterSelect(TB, "status", "Status", C.topicStatuses)}${U.filterSelect(TB, "sort", "Kolejność", TB_SORT, "Podpowiadana")}${flt ? `<button class="btn" data-act="tb-clear">Wyczyść filtry</button>` : ""}</div>` : ""}
+      <div class="tb-q" role="group" aria-label="Pokaż">${TB_TABS.map(([k, l]) => pill("tb-tab", k, tab === k, `${l} <i>${inTab(k).length}</i>`)).join("")}</div>${body}`;
   };
+  /* Po przerysowaniu: fokus zostaje na klikniętym elemencie, a wybrana pigułka jest widoczna w przewijanym rzędzie (telefon). */
+  CT.afterRender["studio/tematy"] = () => {
+    document.querySelectorAll("#view .tb-q").forEach((q) => { const p = q.querySelector(".on"); if (p && q.scrollWidth > q.clientWidth) q.scrollLeft = p.offsetLeft - q.offsetLeft - 40; });
+    const s = tb(); if (!s.focus) return; const e = document.querySelector(s.focus); s.focus = ""; if (e) e.focus({ preventScroll: true });
+  };
+  const tbSet = (vals, focus) => { U.state.filters[TB] = Object.assign({}, U.state.filters[TB], vals); tb().focus = focus; CT.render(); };
+  CT.actions["tb-tab"] = (el) => { tb().open = ""; tbSet({ tab: el.dataset.key }, `[data-act="tb-tab"][data-key="${el.dataset.key}"]`); };
+  CT.actions["tb-chan"] = (el) => { const s = tb(); s.open = ""; s.all = {}; s.focus = `[data-act="tb-chan"][data-key="${el.dataset.key}"]`; U.state.channel = el.dataset.key; U.state.calNl = false; CT.render(); };
+  CT.actions["tb-open"] = (el) => { const s = tb(); const id = el.dataset.id; s.open = s.open === id ? "" : id; s.focus = `[data-act="tb-open"][data-id="${id}"]`; CT.render(); };
+  CT.actions["tb-all"] = (el) => { const s = tb(); const k = el.dataset.key; s.all[k] = true; s.focus = `[data-tbg="${k}"] .tb-r:nth-child(${Number(el.dataset.max) + 1}) .tb-t`; CT.render(); };
+  CT.actions["tb-more"] = () => { const s = tb(); s.more = !s.more; s.focus = `[data-act="tb-more"]`; CT.render(); };
+  CT.actions["tb-clear"] = () => tbSet({ q: "", pillar: "", brand: "", priority: "", status: "", sort: "" }, `[data-filter="tematy.q"]`);
+  CT.actions["tb-off"] = (el) => { const id = el.dataset.id; const was = R().get("topics", id).status; tb().open = ""; R().update("topics", id, { status: "odlozony" });
+    U.toast("Temat odłożony. Znajdziesz go w zakładce „Odłożone”.", { label: "Cofnij", fn: () => { if (R().get("topics", id)) R().update("topics", id, { status: was }); } }); };
+  /* Przywrócony temat z powiązanym postem wraca jako „W planie”, resztę (np. „Wykorzystany”) wylicza topicStatus(). */
+  CT.actions["tb-back"] = (el) => { const id = el.dataset.id; const linked = RL().topicUses(id).length || RL().topicDrafts().has(id); tb().open = ""; R().update("topics", id, { status: linked ? "w_planie" : "nowy" }); U.toast("Temat wrócił do Banku."); };
   CT.actions["topic-edit"] = (el) => CT.forms.topic(R().get("topics", el.dataset.id));
   CT.actions["topic-post"] = (el, e) => {
     e.stopPropagation();
     const t = R().get("topics", el.dataset.id);
-    /* Ponowne użycie: bez starego opisu i bez kanałów, na których temat już był. */
+    /* Ponowne użycie: bez starego opisu i bez kanałów, na których temat już był. Wybrany kanał (data-ch) ma pierwszeństwo. */
     const uses = RL().topicUses(t.id); const been = new Set(uses.map((u) => u.channelId));
-    U.state.newPostPrefill = { title: t.title, brandId: t.brandId, pillarId: t.pillarId, goal: t.goal, concept: uses.length ? "" : [t.description, t.hook ? "Hook: " + t.hook : ""].filter(Boolean).join("\n\n"), topicId: t.id, channelIds: (t.channelIds || []).filter((id) => !been.has(id)) };
+    U.state.newPostPrefill = { title: t.title, brandId: t.brandId, pillarId: t.pillarId, goal: t.goal, concept: uses.length ? "" : [t.description, t.hook ? "Hook: " + t.hook : ""].filter(Boolean).join("\n\n"), topicId: t.id, channelIds: el.dataset.ch ? [el.dataset.ch] : (t.channelIds || []).filter((id) => !been.has(id)) };
     CT.go("post/new");
   };
 

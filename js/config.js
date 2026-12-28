@@ -89,7 +89,13 @@ CT.config = {
   topicRepeatDays: 30,
   priorities: [["wysoki", "Wysoki"], ["sredni", "Średni"], ["niski", "Niski"]],
   /* Zadania (model v2): statusy zapisywane; „Anulowane” to archiwum (pole archived), nie status. */
-  taskStatuses: [["w_realizacji", "W realizacji"], ["w_kolejce", "W kolejce"], ["pomysly", "Pomysły"], ["wykonane", "Wykonane"]],
+  taskStatuses: [["w_realizacji", "W realizacji"], ["w_kolejce", "W kolejce"], ["pomysly", "Pomysły"], ["wstrzymane", "Wstrzymane"], ["wykonane", "Wykonane"]],
+  /* Szablony kroków: wartości startowe (kopia w settings.stepTemplates, zmieniane w aplikacji). group = grupa zadań, przy której szablon się podpowiada.
+     kind "list": stała lista kroków. kind "items": krok „prefix + produkt” dla każdego wpisanego produktu, a na końcu kroki z lines. */
+  stepTemplateDefaults: [
+    { id: "tpl_empco", name: "EmpCo dla marketu", group: "EmpCo", kind: "items", prefix: "Przygotowanie aktualizacji karty produktu:", lines: ["Sprawdzenie zmian na stronie marketu"] },
+    { id: "tpl_www", name: "Zmiana na stronie www", group: "Strony www i SEO", kind: "list", prefix: "", lines: ["Przygotować treść", "Zebrać zdjęcia i pliki", "Wprowadzić na schedpol.pl", "Wprowadzić na schedline.pl", "Sprawdzić na telefonie"] },
+  ],
   taskPriorities: [["A+", "A+"], ["B", "B"], ["C", "C"], ["D", "D"]],
   /* Mapowanie starych wartości (migracja zadań v2). */
   taskLegacyStatus: { do_zrobienia: "w_kolejce", w_trakcie: "w_realizacji", oczekuje: "w_kolejce", zakonczone: "wykonane", anulowane: "w_kolejce" },

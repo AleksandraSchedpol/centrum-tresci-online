@@ -548,7 +548,7 @@ CT.repo = (() => {
 
   /* --- zadania (model v2) --- */
   const TASK_FIELDS = ["title", "description", "status", "priority", "owner", "brandId", "channelId", "postId", "campaignId", "assetId",
-    "group", "taskBrand", "direction", "type", "salesChannel", "start", "hard", "partner", "requester", "www", "effort", "due", "eta", "planFrom", "planTo",
+    "group", "taskBrand", "direction", "type", "salesChannel", "start", "hard", "partner", "requester", "www", "effort", "due", "eta", "planFrom", "planTo", "holdAt", "holdWhy",
     "team", "assigneeId", "withIds", "dept", "planDays", "estH", "effect", "dependsOn"];
   const statusLabel = (s) => { const x = CT.config.taskStatuses.concat(CT.config.teamStatuses).find((p) => p[0] === s); return x ? x[1] : s; };
   /* Zadania własne (Moje zadania) i zadania zespołu (Team) to jedna kolekcja `tasks`, rozdzielana polem team.
@@ -577,16 +577,26 @@ CT.repo = (() => {
   /* Zapis zadania: zmiana terminu (due/eta) i netto zmiana statusu trafiają do historii (tylko dopisywanie).
      Plan realizacji (planFrom/planTo) nie trafia do historii. */
   const cleanSubs = (arr) => (Array.isArray(arr) ? arr : []).filter((s) => s && String(s.title || "").trim()).map((s) => ({
-    id: s.id || uid("st"), title: String(s.title).trim(), done: !!s.done, planFrom: s.planFrom || "", planTo: s.planTo || "", children: cleanSubs(s.children) }));
+    id: s.id || uid("st"), title: String(s.title).trim(), done: !!s.done, doneAt: s.doneAt || "", planFrom: s.planFrom || "", planTo: s.planTo || "", children: cleanSubs(s.children) }));
+  /* Data zrobienia kroku (doneAt, tylko najniższy poziom). Kroki zrobione przed jej wprowadzeniem zostają bez daty. */
+  const leaves = (arr) => (arr || []).flatMap((s) => ((s.children || []).length ? leaves(s.children) : [s]));
+  function stampSubs(arr, before) {
+    const was = new Set(leaves(before).filter((s) => s.done).map((s) => s.id));
+    leaves(arr).forEach((s) => { s.doneAt = !s.done ? "" : s.doneAt || (was.has(s.id) ? "" : D.nowISO()); });
+    return arr;
+  }
   /* meta: { why, ok } – powód i zgoda przy zmianie nowego terminu; { note } – wpis ręczny do historii. */
   function saveTask(id, vals, meta = {}) {
     const cur = id ? get("tasks", id) : null;
     const fields = {}; TASK_FIELDS.forEach((k) => { if (k in vals) fields[k] = vals[k]; });
-    if ("subtasks" in vals) fields.subtasks = cleanSubs(vals.subtasks);
+    if ("subtasks" in vals) fields.subtasks = stampSubs(cleanSubs(vals.subtasks), cur ? cur.subtasks : []);
+    if ("holdWhy" in fields) fields.holdWhy = oneLine(fields.holdWhy);
     cleanTeamFields(fields, cur);
     if (cur) {
-      const prev = { status: cur.status, due: cur.due || "", eta: cur.eta || "", assigneeId: cur.assigneeId || "", dept: cur.dept || "", planDays: (cur.planDays || []).join(","), estH: cur.estH };
+      const prev = { status: cur.status, holdWhy: cur.holdWhy || "", due: cur.due || "", eta: cur.eta || "", assigneeId: cur.assigneeId || "", dept: cur.dept || "", planDays: (cur.planDays || []).join(","), estH: cur.estH };
       Object.assign(cur, fields, { updatedAt: D.nowISO() });
+      /* Wstrzymane: data i powód żyją tylko razem ze statusem. Po wznowieniu zostają w historii. */
+      const held = cur.status === "wstrzymane"; if (!held) cur.holdAt = cur.holdWhy = ""; else if (!cur.holdAt) cur.holdAt = D.today();
       /* Team: osoba, dział, dni pracy i plan godzin trafiają do historii (tylko dopisywanie), bo od nich zależy rozliczenie. */
       if (cur.team) {
         const deptLabel = (k) => (CT.config.teamDepts.find((d) => d[0] === k) || [0, "bez działu"])[1];
@@ -595,13 +605,15 @@ CT.repo = (() => {
         if (("planDays" in fields) && prev.planDays !== (cur.planDays || []).join(",")) pushHist(cur, ev("zmiana_dni_pracy", "Dni pracy", prev.planDays, (cur.planDays || []).join(",")));
         if (("estH" in fields) && prev.estH !== cur.estH) pushHist(cur, ev("zmiana_planu_godzin", "Plan godzin", prev.estH, cur.estH));
       }
-      if (fields.status && prev.status !== cur.status) pushHist(cur, ev("zmiana_statusu", `Status: ${statusLabel(prev.status)} → ${statusLabel(cur.status)}`, prev.status, cur.status));
+      if (fields.status && prev.status !== cur.status) pushHist(cur, ev("zmiana_statusu", `Status: ${statusLabel(prev.status)} → ${statusLabel(cur.status)}${held && cur.holdWhy ? `: ${cur.holdWhy}` : ""}`, prev.status, cur.status));
+      else if (held && prev.holdWhy !== cur.holdWhy) pushHist(cur, ev("wpis_reczny", cur.holdWhy ? `Wstrzymane: ${cur.holdWhy}` : "Usunięto powód wstrzymania"));
       if (("due" in fields) && prev.due !== (cur.due || "")) pushHist(cur, ev("zmiana_terminu", "Termin zakończenia", prev.due, cur.due || ""));
       if (("eta" in fields) && prev.eta !== (cur.eta || "")) pushHist(cur, { ...ev("zmiana_nowego_terminu", "Nowy termin zakończenia", prev.eta, cur.eta || ""), why: meta.why || "", ok: meta.ok || "" });
       if (meta.note && String(meta.note).trim()) pushHist(cur, ev("wpis_reczny", String(meta.note).trim()));
       commit(); return cur;
     }
     const t = CT.mockData.taskCreate({ id: uid("tk"), start: D.today(), ...fields });
+    if (t.status === "wstrzymane" && !t.holdAt) t.holdAt = D.today();
     pushHist(t, ev("utworzenie", t.team ? "Utworzono zadanie zespołu" : "Utworzono zadanie"));
     db.tasks.push(t); commit(); return t;
   }
@@ -667,11 +679,58 @@ CT.repo = (() => {
   function updateSubtask(taskId, subId, patch) {
     const t = get("tasks", taskId); const s = t && findSub(t.subtasks, subId); if (!s) return null;
     ["title", "done", "planFrom", "planTo"].forEach((k) => { if (k in patch) s[k] = patch[k]; });
+    if ("done" in patch) s.doneAt = patch.done ? s.doneAt || D.nowISO() : "";
     t.updatedAt = D.nowISO(); commit(); return s;
   }
+  /* Odhaczanie kroków: marks = { idKroku: { done, doneAt? } }. Zwraca poprzedni stan tych kroków w tym samym kształcie, do „Cofnij”. */
+  function setSteps(taskId, marks) {
+    const t = get("tasks", taskId); if (!t) return null; const prev = {};
+    leaves(t.subtasks).forEach((s) => { const m = marks[s.id]; if (!m) return; prev[s.id] = { done: !!s.done, doneAt: s.doneAt || "" };
+      s.doneAt = !m.done ? "" : "doneAt" in m ? m.doneAt : s.done ? s.doneAt || "" : D.nowISO(); s.done = !!m.done; });
+    t.updatedAt = D.nowISO(); commit(); return prev;
+  }
+  /* Dopisuje kroki na końcu zadania albo podzadania (parentId). Istniejących nigdy nie zmienia. Zwraca id dodanych. */
+  function addSteps(taskId, titles, parentId) {
+    const t = get("tasks", taskId); const add = cleanSubs((titles || []).map((x) => ({ title: oneLine(x) }))); const par = t && parentId ? findSub(t.subtasks || [], parentId) : null; if (!t || !add.length || (parentId && !par)) return [];
+    if (par) par.children = (par.children || []).concat(add); else t.subtasks = (t.subtasks || []).concat(add); t.updatedAt = D.nowISO(); commit(); return add.map((s) => s.id);
+  }
+  /* Szablon kroków zmienia się tylko w ustawieniach. Zadania, w których go użyto, zostają bez zmian. */
+  function saveStepTemplate(id, v) {
+    const cur = (db.settings.stepTemplates || []).find((x) => x.id === id); if (!cur) return { ok: false, error: "Nie ma takiego szablonu." };
+    const o = { name: oneLine(v.name), prefix: cur.kind === "items" ? oneLine(v.prefix) : "", lines: (v.lines || []).map(oneLine).filter(Boolean) };
+    if (!o.name) return { ok: false, error: "Podaj nazwę szablonu." };
+    if (cur.kind === "items" ? !o.prefix : !o.lines.length) return { ok: false, error: cur.kind === "items" ? "Podaj treść kroku dla produktu." : "Wpisz co najmniej jeden krok." };
+    Object.assign(cur, o); commit(); return { ok: true, item: cur };
+  }
+  function addStepTemplate(v, at) {
+    const l = (db.settings.stepTemplates = db.settings.stepTemplates || []);
+    const o = { id: v.id || uid("tpl"), name: oneLine(v.name), group: oneLine(v.group), kind: v.kind === "items" ? "items" : "list", prefix: oneLine(v.prefix), lines: (v.lines || []).map(oneLine).filter(Boolean) };
+    if (!o.name) return { ok: false, error: "Podaj nazwę szablonu." }; if (!o.lines.length) return { ok: false, error: "Szablon musi mieć co najmniej jeden krok." };
+    if (l.some((x) => x.id === o.id || x.name.toLowerCase() === o.name.toLowerCase())) return { ok: false, error: "Szablon o tej nazwie już jest. Podaj inną." };
+    l.splice(at ?? l.length, 0, o); commit(); return { ok: true, item: o };
+  }
+  /* Usuwa tylko własne szablony. Dwa startowe zostają, można je zmieniać. Zadania się nie zmieniają. */
+  function removeStepTemplate(id) {
+    const l = db.settings.stepTemplates || []; const i = l.findIndex((x) => x.id === id); if (i < 0 || CT.config.stepTemplateDefaults.some((x) => x.id === id)) return null;
+    const [item] = l.splice(i, 1); commit(); return { item, at: i };
+  }
+  /* „Wydziel jako zadanie”: podzadanie z pierwszego poziomu zostaje osobnym zadaniem w tej samej grupie i zabiera swoje kroki (z datami i id).
+     vals: title, due, taskBrand. Oba zadania dostają wpis w historii. Wynik jest potrzebny do undoSplit. */
+  function splitSub(taskId, subId, vals) {
+    const t = get("tasks", taskId); const at = t && !t.team ? (t.subtasks || []).findIndex((x) => x.id === subId) : -1; const title = oneLine(vals.title); if (at < 0 || !title) return null;
+    const sub = t.subtasks[at]; const same = {}; ["status", "priority", "owner", "group", "direction", "type", "salesChannel", "partner", "requester"].forEach((k) => { same[k] = t[k]; });
+    const n = CT.mockData.taskCreate({ ...same, id: uid("tk"), start: D.today(), title, due: vals.due || "", taskBrand: vals.taskBrand || "", planFrom: sub.planFrom || "", planTo: sub.planTo || "", subtasks: cleanSubs(sub.children) });
+    pushHist(n, ev("utworzenie", `Wydzielono z zadania „${t.title}”`)); pushHist(t, ev("wydzielenie", `Wydzielono jako osobne zadanie: „${title}”`));
+    t.subtasks = t.subtasks.filter((x) => x.id !== subId); t.updatedAt = D.nowISO(); db.tasks.push(n); commit(); return { id: n.id, taskId, sub, at };
+  }
+  function undoSplit(s) {
+    const t = get("tasks", s.taskId); if (!t || !get("tasks", s.id)) return false;
+    db.tasks = db.tasks.filter((x) => x.id !== s.id); t.subtasks = t.subtasks.slice(); t.subtasks.splice(Math.min(s.at, t.subtasks.length), 0, s.sub);
+    pushHist(t, ev("wydzielenie", `Cofnięto wydzielenie: „${s.sub.title}”`)); t.updatedAt = D.nowISO(); commit(); return true;
+  }
   function removeSubtask(taskId, subId) {
-    const t = get("tasks", taskId); if (!t) return;
-    const strip = (a) => a.filter((s) => s.id !== subId).map((s) => ({ ...s, children: strip(s.children || []) }));
+    const t = get("tasks", taskId); if (!t) return; const ids = [].concat(subId);
+    const strip = (a) => a.filter((s) => !ids.includes(s.id)).map((s) => ({ ...s, children: strip(s.children || []) }));
     t.subtasks = strip(t.subtasks); t.updatedAt = D.nowISO(); commit();
   }
   function setTaskPlan(taskId, planFrom, planTo) {
@@ -728,7 +787,7 @@ CT.repo = (() => {
         if (snapAfter !== snapBefore) { cur.updatedAt = D.nowISO(); sum.updated++; } else sum.skipped++;
         return;
       }
-      const t = CT.mockData.taskCreate({ id: uid("tk"), start: D.today(), owner: role(), ...sp, subtasks: fresh(sp.subtasks) });
+      const t = CT.mockData.taskCreate({ id: uid("tk"), start: D.today(), owner: role(), ...sp, subtasks: fresh(sp.subtasks), holdAt: sp.status === "wstrzymane" ? D.today() : "" });
       delete t.line; pushHist(t, ev("utworzenie", "Zaimportowano z pliku CSV")); db.tasks.push(t); sum.created++;
     });
     if (sum.created || sum.updated) commit();
@@ -741,7 +800,7 @@ CT.repo = (() => {
     moveVersion, saveVersion, setStatus, sendForApproval, approve, requestChanges, markPublished, setPublishedUrl, setFeedOrder,
     applyFeedOrderToDates, schedule, setTemplate, setGfxReady, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
     markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
-    saveTask, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport,
+    saveTask, setSteps, addSteps, saveStepTemplate, addStepTemplate, removeStepTemplate, splitSub, undoSplit, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport,
     addTimeEntry, removeTimeEntry, saveMember, deleteTeamTask, markHandedOver,
     saveShortcut, deleteShortcut, saveChecklist, deleteChecklist, startChecklist, toggleStep, finishChecklist, dropChecklist, restoreRun };
   const guarded = {};

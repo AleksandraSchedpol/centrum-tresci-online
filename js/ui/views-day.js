@@ -59,7 +59,7 @@
   /* Plan dnia jako tekst: te same dane co ekran (dayAgenda). Zakres z Ustawienia > Przypomnienia (settings.briefing.scope). */
   U.dayPlan = () => {
     const t = D.today(); const A = RL().dayAgenda(); const sc = R().settings().briefing.scope || {}; const pub = (x) => x.kind !== "task"; const t2 = D.addDays(t, 2);
-    const line = (x, d) => `- ${d ? `${D.fmtDay(x.date)}: ` : ""}${x.title} (${[x.person, ...x.sub.split(" · ")].filter(Boolean).join(", ")})`;
+    const line = (x, d) => `- ${d ? `${D.fmtDay(x.date)}: ` : ""}${x.title} (${[x.person, ...x.sub.split(" · ")].filter(Boolean).join(", ")})${(x.steps || []).filter((s) => !s.done).map((s) => `\n  - ${s.title}${s.late ? ` (zaległy od ${D.fmtNear(s.late)})` : ""}`).join("")}`;
     const secs = [["late", "Po terminie", A.late.map((x) => line(x))], ["today", "Publikacje na dziś", A.today.filter(pub).map((x) => line(x))], ["tasks", "Zadania na dziś", A.today.filter((x) => !pub(x)).map((x) => line(x))],
       ["team", "Zespół, czeka na mnie", A.team.map((x) => line(x))], ["next2", "Kolejne 2 dni", A.week.filter((x) => x.date <= t2).map((x) => line(x, true))]].filter(([k, , l]) => sc[k] !== false && l.length);
     return [`Plan dnia: ${D.DOW_FULL[D.dow(t)]}, ${D.fmtFull(t)}`, "", ...(secs.length ? secs.flatMap(([, n, l]) => [n + ":", ...l, ""]) : ["Na dziś nic nie zaplanowano."])].join("\n").trim();
@@ -69,13 +69,15 @@
     U.dialog(`<h2>${ok ? "Plan dnia skopiowany" : "Plan dnia"}</h2><p class="muted">${ok ? "Możesz go wkleić do wiadomości albo notatek." : "Przeglądarka nie pozwoliła skopiować tekstu. Zaznacz go i skopiuj ręcznie."} Zakres ustawisz w Ustawienia > Przypomnienia.</p><textarea class="copybox" rows="14" readonly aria-label="Plan dnia">${esc(txt)}</textarea><div class="dfoot"><span class="grow"></span><button class="btn primary" data-act="dlg-close">Zamknij</button></div>`, { wide: true });
   };
   CT.actions["day-scene"] = () => R().setSettings({ sceneOff: !R().settings().sceneOff });
+  /* kroki na dziś pod zadaniem, do odhaczenia bez wchodzenia w zadanie */
+  const steps = (x) => ((x.steps || []).length ? `<li class="zst"><ul>${x.steps.map((s) => `<li class="${s.done ? "done" : ""}"><button class="zck" data-act="tk-step" data-id="${x.id}" data-sid="${s.id}" aria-pressed="${s.done}" aria-label="${s.done ? "Cofnij odhaczenie kroku" : "Oznacz krok jako zrobiony"}: ${esc(s.title)}">${TICK}</button><span>${esc(s.title)}${s.late ? `<small class="late">Zaległy od ${D.fmtNear(s.late)}</small>` : ""}</span></li>`).join("")}</ul></li>` : "");
   function tasksPanel(A, closed) {
     const cur = [...A.late, ...A.today].filter((x) => x.kind === "task"); const next = A.week.filter((x) => x.kind === "task");
-    const rows = cur.map((x) => row(x, check(x.id, x.title, false), x.sub, "", x.date < D.today()));
+    const rows = cur.map((x) => row(x, check(x.id, x.title, false), x.sub, "", x.date < D.today()) + steps(x));
     const show = cur.length ? [] : next.slice(0, 3).map((x) => row(x, check(x.id, x.title, false), `${D.fmtDay(x.date)} · ${x.sub}`));
     const dn = closed.tasks.map((k) => row({ kind: "task", id: k.id, title: k.title, done: true }, check(k.id, k.title, true), "Wykonane dziś"));
     return `<section class="zp t"><div class="zh"><h2>Moje zadania</h2><a href="#/zadania/lista">${cur.length ? `${cur.length} na dziś` : "Wszystkie"}</a></div>
-      <div class="zin">${cur.length || (dn.length && !next.length) ? "" : none(next.length ? "Na dziś nic. Najbliższe:" : "Na dziś nic. Dzień pracy ustawisz na karcie zadania, w „Plan realizacji”.")}${rows.length + show.length + dn.length ? list("tasks", [...rows, ...show, ...dn], 6) : ""}</div>${capture()}</section>`;
+      <div class="zin">${cur.length || (dn.length && !next.length) ? "" : none(next.length ? "Na dziś nic. Najbliższe:" : "Na dziś nic. Dzień wybierzesz przy kroku na liście zadań albo w „Plan realizacji” na karcie.")}${rows.length + show.length + dn.length ? list("tasks", [...rows, ...show, ...dn], 6) : ""}</div>${capture()}</section>`;
   }
   function socialPanel(A, closed) {
     const t = D.today(); const all = [...A.late, ...A.today, ...A.week].filter((x) => x.kind !== "task"); const lead = all.find((x) => x.kind === "post" && x.date >= t) || all.find((x) => x.kind === "post");

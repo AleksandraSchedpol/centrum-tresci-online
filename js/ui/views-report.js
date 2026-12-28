@@ -1,15 +1,77 @@
-/* Raport zadań (Moje zadania > Raport zadań): rozbicia zadań z listy wg typu, priorytetu, kierunku, marki, kanału i grupy.
+/* Raport zadań (Moje zadania > Raport zadań), dwa widoki przełączane u góry:
+   1. Dla zarządu: liczby, zadania w realizacji i wstrzymane, wykonane w okresie (CT.rules.boardReport), PDF i tekst do maila.
+   2. Rozbicia i CSV: rozbicia zadań z listy wg typu, priorytetu, kierunku, marki, kanału i grupy.
    Tylko odczyt z CT.repo, nic nie jest zapisywane. Zadania z postów (wyliczane) nie wchodzą do raportu. Eksport CSV w układzie importu. */
 (() => {
   const U = CT.ui; const C = CT.config; const D = CT.dates;
   const R = () => CT.repo; const RL = () => CT.rules; const esc = U.esc;
-  const st = () => (U.state.rp = U.state.rp || { scope: "active", period: "month", from: "", to: "" });
+  const st = () => (U.state.rp = U.state.rp || { scope: "active", period: "month", from: "", to: "", view: "zarzad", i: null, a: "", b: "", f: "", focus: "" });
   const fd = CT.dates.fmtNear;
   const WAW = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" });
   const dayOf = (iso) => WAW.format(new Date(iso));
   /* Dzień ostatniego przejścia do „Wykonane” (z historii); brak zdarzenia (np. import) = "". */
   const doneAt = (t) => { const e = (t.history || []).filter((x) => x.type === "zmiana_statusu" && x.to === "wykonane").pop(); return e ? dayOf(e.at) : ""; };
 
+  /* ---------- widok 1: dla zarządu ---------- */
+  const STATE = { wstrzymane: "Wstrzymane", po_terminie: "Po terminie", w_kolejce: "W kolejce", przesuniete: "Przesunięte", bez_terminu: "Bez terminu", w_terminie: "W terminie" };
+  const FK = [["taskBrand", "Marka"], ["partner", "Partner"], ["group", "Grupa"]];
+  const days = (n) => `${n} ${U.plural(n, "dzień", "dni", "dni")}`; const times = (n) => (n > 1 ? `${n} razy` : "raz");
+  const span = (a, b) => (a === b ? D.fmtFull(a) : a.slice(0, 7) === b.slice(0, 7) ? `${Number(a.slice(8))}–${D.fmtFull(b)}` : `${a.slice(0, 4) === b.slice(0, 4) ? D.fmtDay(a) : D.fmtFull(a)} – ${D.fmtFull(b)}`);
+  const shiftText = (x) => (!x ? "" : x.days === null ? "" : x.days > 0 ? `o ${days(x.days)}` : `o ${days(-x.days)} wcześniej`);
+  const resultText = (x) => (x.diff === null ? "Bez terminu" : x.diff === 0 ? "W terminie" : x.diff < 0 ? `${days(-x.diff)} przed terminem` : `${days(x.diff)} po terminie`);
+  const holdText = (t) => [t.holdAt ? `od ${fd(t.holdAt)}` : "", t.holdWhy].filter(Boolean).join(": ");
+  function board() {
+    const s = st(); const P = RL().repPeriods(); const own = !!(s.a && s.b); const i = Math.min(P.cur, s.i === null ? P.def : s.i); const [a, b] = own ? [s.a, s.b] : P.at(i);
+    const cut = s.f.indexOf("|"); const f = s.f ? { k: s.f.slice(0, cut), v: s.f.slice(cut + 1) } : null;
+    return { P, own, i, a, b, f, fName: f ? `${(FK.find((x) => x[0] === f.k) || [])[1]}: ${f.v}` : "", rep: RL().boardReport(a, b, f) };
+  }
+  /* Zespół: godziny z Team. Własne zadania tylko jako liczba, bez godzin. Team nie zapisuje marki, więc przy zawężeniu tabela znika. */
+  const hrs = (n) => `${String(n).replace(".", ",")} h`; const workList = (p) => p.list.map((t) => `${t.title}${t.h ? ` (${hrs(t.h)})` : ""}`).join(", ");
+  const who = (x) => (x.f ? null : { me: `${x.rep.n.active} ${U.plural(x.rep.n.active, "zadanie", "zadania", "zadań")} w realizacji`, name: R().userLabel("smm"), team: RL().teamWork(x.a, x.b).map((p) => ({ ...p, name: (R().get("team", p.id) || {}).name || "Osoba usunięta" })) });
+  const NUM = [["done", "wykonane"], ["active", "w realizacji"], ["hold", "wstrzymane"], ["late", "po terminie"], ["moved", "z przesuniętym terminem"]];
+  const boardSub = (x) => [span(x.a, x.b), `stan na ${D.fmtFull(D.today())}`, x.own ? "" : `następny raport ${fd(x.P.next)}`].filter(Boolean).join(", ");
+  function boardView() {
+    const x = board(); const s = st(); const { rep } = x; const all = R().myTasks((t) => !t.archived);
+    const opts = FK.map(([k, l]) => { const v = [...new Set(all.map((t) => val(t, k)).concat(x.f && x.f.k === k ? x.f.v : "").filter(Boolean))].sort((p, q) => p.localeCompare(q, "pl")); return v.length ? `<optgroup label="${l}">${v.map((o) => `<option value="${esc(`${k}|${o}`)}" ${s.f === `${k}|${o}` ? "selected" : ""}>${esc(o)}</option>`).join("")}</optgroup>` : ""; }).join("");
+    const inProgress = !x.own && x.i === x.P.cur;
+    const bar = `<div class="rbbar"><div class="rbper" role="group" aria-label="Okres raportu">${x.own ? "" : `<button class="icon" data-act="rb-step" data-d="-1" ${x.i ? "" : "disabled"} aria-label="Poprzedni okres">‹</button>`}<b>${span(x.a, x.b)}</b>${x.own ? "" : `<button class="icon" data-act="rb-step" data-d="1" ${x.i < x.P.cur ? "" : "disabled"} aria-label="Następny okres">›</button>`}</div><button class="btn small ghost" data-act="rb-period">Zmień okres</button>${x.own ? `<button class="btn small ghost" data-act="rb-reset">Wróć do okresów co 2 tygodnie</button>` : ""}${inProgress ? `<small class="muted">Okres jeszcze trwa</small>` : ""}<label class="rbf">Marka, partner lub grupa <select data-act-change="rb-f"><option value="">Wszystkie</option>${opts}</select></label></div>`;
+    const nums = `<dl class="rbn">${NUM.map(([k, l]) => `<div class="${rep.n[k] ? k : ""}"><dd>${rep.n[k]}</dd><dt>${l}</dt></div>`).join("")}</dl>`;
+    const name = (t, sub) => `<button class="rbt" data-act="tk-open" data-id="${t.id}">${esc(t.title)}</button>${sub ? `<small>${sub}</small>` : ""}`;
+    const row = (r) => { const t = r.t; const bar2 = r.p ? `<span class="rbp"><i style="width:${(r.p.done / r.p.total) * 100}%"></i></span>` : "";
+      return `<tr><td class="nm">${name(t, r.subs.map((q) => `${esc(q.title)} ${q.done} z ${q.total}`).join(", "))}</td><td data-l="Kroki">${r.p ? `<b>${r.p.done} z ${r.p.total}</b>${bar2}` : ""}</td><td data-l="Termin zakończenia">${fd(t.due)}</td><td data-l="Nowy termin">${r.shift ? `<b>${fd(t.eta)}</b>` : ""}</td><td data-l="Przesunięcie">${r.shift ? `${[shiftText(r.shift) && `<b>${shiftText(r.shift)}</b>`, `<small>${times(r.shift.n)}</small>`].filter(Boolean).join(" ")}` : ""}</td><td data-l="Stan"><span class="rbs ${r.state}">${STATE[r.state]}</span>${r.state === "wstrzymane" && holdText(t) ? `<small>${esc(holdText(t))}</small>` : ""}</td></tr>`; };
+    const work = rep.groups.length ? `<table class="rbtab"><thead><tr><th scope="col">Zadanie</th><th scope="col">Kroki</th><th scope="col">Termin zakończenia</th><th scope="col">Nowy termin</th><th scope="col">Przesunięcie</th><th scope="col">Stan</th></tr></thead>${rep.groups.map((g) => `<tbody><tr class="rbg"><th scope="rowgroup" colspan="6">${esc(g.name || "Bez grupy")}</th></tr>${g.rows.map(row).join("")}</tbody>`).join("")}</table>` : `<p class="muted">Brak zadań w realizacji, wstrzymanych i opóźnionych.</p>`;
+    const done = rep.done.length ? `<table class="rbtab dn"><thead><tr><th scope="col">Zadanie</th><th scope="col">Termin</th><th scope="col">Zakończone</th><th scope="col">Wynik</th></tr></thead><tbody>${rep.done.map((d) => { const sh = RL().taskShift(d.t); return `<tr><td class="nm">${name(d.t, esc(d.t.group || ""))}</td><td data-l="Termin">${fd(d.due)}${sh && d.t.due ? `<small>pierwotnie ${fd(d.t.due)}</small>` : ""}</td><td data-l="Zakończone"><b>${fd(d.day)}</b></td><td data-l="Wynik">${resultText(d)}</td></tr>`; }).join("")}</tbody></table>` : `<p class="muted">W tym okresie nie zakończono żadnego zadania.</p>`;
+    const W = who(x); const people = W ? `<section><h2>Kto nad czym pracuje</h2><table class="rbtab wh"><thead><tr><th scope="col">Osoba</th><th scope="col">Zadania</th><th scope="col">Godziny w okresie</th></tr></thead><tbody><tr><td class="nm"><b>${esc(W.name)}</b></td><td data-l="Zadania">${W.me}</td><td></td></tr>${W.team.map((p) => `<tr><td class="nm"><b>${esc(p.name)}</b></td><td data-l="Zadania">${esc(workList(p))}</td><td data-l="Godziny w okresie"><b>${hrs(p.spentH)}</b></td></tr>`).join("")}</tbody></table>${W.team.length ? "" : `<p class="muted small">W module Team nie ma pracy zapisanej w tym okresie.</p>`}</section>` : "";
+    return U.head("Digital Marketing: stan zadań", `${boardSub(x)}${x.f ? `. ${esc(x.fName)}` : ""}`, `<button class="btn ghost" data-act="rb-copy">Kopiuj do maila</button><button class="btn primary" data-act="rb-print">Zapisz PDF</button>`)
+      + `${bar}<div class="rb">${nums}<section><h2>W realizacji i wstrzymane</h2>${work}</section><section><h2>Wykonane</h2>${done}${rep.noDay ? `<p class="muted small noprint">${rep.noDay} ${U.plural(rep.noDay, "wykonane zadanie nie ma", "wykonane zadania nie mają", "wykonanych zadań nie ma")} zapisanej daty zakończenia (np. z importu), więc nie trafia do żadnego okresu. Tej informacji nie ma w PDF ani w tekście do maila.</p>` : ""}</section>${people}</div>`;
+  }
+  /* Ten sam raport jako zwykły tekst. */
+  function boardText() {
+    const x = board(); const { rep } = x; const W = who(x); const dot = (l) => l.filter(Boolean).join(". ") + ".";
+    const line = ({ t, p, shift, state, subs }) => `- ${t.title}: ${dot([STATE[state] + (state === "wstrzymane" && holdText(t) ? ` ${holdText(t)}` : ""), p ? `kroki ${p.done} z ${p.total}${subs.length ? ` (${subs.map((q) => `${q.title} ${q.done} z ${q.total}`).join(", ")})` : ""}` : "", t.due ? `termin zakończenia ${fd(t.due)}` : "", shift ? `nowy termin ${fd(t.eta)}, przesunięty ${[shiftText(shift), times(shift.n)].filter(Boolean).join(", ")}` : ""])}`;
+    return [`Digital Marketing: stan zadań`, `${span(x.a, x.b)}, stan na ${D.fmtFull(D.today())}`, ...(x.f ? [x.fName] : []), "", ...NUM.map(([k, l]) => `${l[0].toUpperCase()}${l.slice(1)}: ${rep.n[k]}`), "",
+      "W REALIZACJI I WSTRZYMANE", ...(rep.groups.length ? rep.groups.flatMap((g) => ["", g.name || "Bez grupy", ...g.rows.map(line)]) : ["Brak zadań w realizacji, wstrzymanych i opóźnionych."]), "",
+      "WYKONANE", ...(rep.done.length ? rep.done.map((d) => `- ${d.t.title}${d.t.group ? ` (${d.t.group})` : ""}: zakończone ${fd(d.day)}${d.diff === null ? "" : `, ${resultText(d).toLowerCase()}`}`) : ["W tym okresie nie zakończono żadnego zadania."]),
+      ...(W ? ["", "KTO NAD CZYM PRACUJE", `- ${W.name}: ${W.me}`, ...W.team.map((p) => `- ${p.name}: ${workList(p)}. Razem ${hrs(p.spentH)}`)] : [])].join("\n");
+  }
+  U.boardText = boardText;
+  CT.actions["rb-step"] = (el) => { const x = board(); st().i = Math.max(0, Math.min(x.P.cur, x.i + Number(el.dataset.d))); st().focus = `[data-act="rb-step"][data-d="${el.dataset.d}"]`; CT.render(); };
+  CT.actions["rb-f"] = (el) => { st().f = el.value; st().focus = '[data-act-change="rb-f"]'; CT.render(); };
+  CT.actions["rb-reset"] = () => { Object.assign(st(), { a: "", b: "", i: null, focus: '[data-act="rb-period"]' }); CT.render(); };
+  CT.actions["rb-period"] = () => { const s = st(); const x = board();
+    U.openForm({ title: "Zmień okres", intro: "Okres decyduje o tym, które zadania są w tabeli „Wykonane”. Reszta raportu pokazuje stan na dziś.", saveLabel: "Pokaż raport", values: { a: x.a, b: x.b, start: R().settings().reportFrom },
+      fields: [{ k: "a", label: "Od", type: "date", req: true }, { k: "b", label: "Do", type: "date", req: true }, { k: "start", label: "Okresy co 2 tygodnie licz od", type: "date", req: true, wide: true }],
+      onSave: (v) => { if (v.b < v.a) { U.toast("Data „Do” jest wcześniejsza niż „Od”."); return false; }
+        const moved = v.start !== R().settings().reportFrom; if (v.a !== x.a || v.b !== x.b) Object.assign(s, { a: v.a, b: v.b }); else if (moved) Object.assign(s, { a: "", b: "", i: null });
+        s.focus = '[data-act="rb-period"]'; if (moved) R().setSettings({ reportFrom: v.start }); else CT.render(); } }); };
+  CT.actions["rb-copy"] = async () => {
+    const txt = boardText(); let ok = true; try { await navigator.clipboard.writeText(txt); } catch (e) { ok = false; }
+    U.dialog(`<h2>${ok ? "Raport skopiowany" : "Raport jako tekst"}</h2><p class="muted">${ok ? "Wklej go do wiadomości. Aplikacja niczego nie wysyła." : "Przeglądarka nie pozwoliła skopiować tekstu. Zaznacz go i skopiuj ręcznie."}</p><textarea class="copybox" rows="16" readonly aria-label="Raport jako tekst">${esc(txt)}</textarea><div class="dfoot"><span class="grow"></span><button class="btn primary" data-act="dlg-close">Zamknij</button></div>`, { wide: true });
+  };
+  /* Tytuł strony na czas druku jest podpowiadaną nazwą pliku PDF. */
+  CT.actions["rb-print"] = () => { const x = board(); const was = document.title; document.title = `Raport Digital Marketing ${x.a} do ${x.b}${x.f ? ` ${x.f.v}` : ""}`; window.print(); document.title = was; };
+
+  /* ---------- widok 2: rozbicia i CSV ---------- */
   function range() {
     const s = st(); const t = D.today();
     if (s.period === "week") { const a = D.weekStart(t); return [a, D.addDays(a, 6)]; }
@@ -60,7 +122,10 @@
       + (total ? `<div class="rpg">${DIMS.map(panel).join("")}</div>` : U.empty("Brak zadań w wybranym zakresie. Zmień zakres albo okres.", ""))
       + (s.scope === "done" && !doneIn ? `<p class="muted small">Daty ukończenia pochodzą z historii zadania. Zadania zaimportowane jako wykonane bez zdarzenia są widoczne tylko w zakresie „Wszystkie”.</p>` : "");
   }
-  CT.views["zadania/raport"] = view;
+  CT.views["zadania/raport"] = () => { const s = st(); const b = (k, l) => `<button class="chip${s.view === k ? " on" : ""}" data-act="rp-view" data-val="${k}" aria-pressed="${s.view === k}">${l}</button>`;
+    return `<div class="tkfl rpsw" role="group" aria-label="Widok raportu">${b("zarzad", "Dla zarządu")}${b("rozbicia", "Rozbicia i CSV")}</div>${s.view === "rozbicia" ? view() : boardView()}`; };
+  CT.afterRender["zadania/raport"] = () => { const s = st(); if (!s.focus) return; const e = document.querySelector(`#view ${s.focus}`); s.focus = ""; if (e) e.focus({ preventScroll: true }); };
+  CT.actions["rp-view"] = (el) => { st().view = el.dataset.val; st().focus = `[data-act="rp-view"][data-val="${el.dataset.val}"]`; CT.render(); };
 
   CT.actions["rp-set"] = (el) => { st()[el.dataset.key] = el.dataset.val; CT.render(); };
   CT.actions["rp-date"] = (el) => { st()[el.dataset.key] = el.value; CT.render(); };

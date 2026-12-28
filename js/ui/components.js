@@ -30,7 +30,8 @@ CT.views = {};
   /* action (opcjonalnie): { label, fn } – przycisk w powiadomieniu, np. „Cofnij”; takie powiadomienie widać dłużej. */
   U.toast = (msg, action) => {
     let t = document.querySelector(".toast");
-    if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+    if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.setAttribute("popover", "manual"); document.body.appendChild(t); }
+    if (t.showPopover) { if (t.matches(":popover-open")) t.hidePopover(); t.showPopover(); } /* nad otwartym oknem, nie pod jego tłem */
     t.textContent = msg; clearTimeout(toastT); toastT = setTimeout(() => t.remove(), action ? 8000 : 4200);
     if (action) {
       const b = document.createElement("button"); b.type = "button"; b.className = "toastbtn"; b.textContent = action.label;
@@ -39,18 +40,34 @@ CT.views = {};
   };
   /* Zmiana statusu zadania prosto z listy, z „Cofnij”. „Wykonane” we własnym zadaniu odhacza też podzadania (tak samo jak na karcie).
      Cofnięcie zapisuje się jako kolejna zmiana w historii i nie działa, jeśli zadanie zmieniono w międzyczasie. */
-  U.setTaskStatus = (id, val, onUndo) => {
-    const t = R().get("tasks", id); if (!t || t.status === val) return;
-    const names = t.team ? CT.config.teamStatuses : CT.config.taskStatuses;
-    const before = { status: t.status, subtasks: JSON.parse(JSON.stringify(t.subtasks || [])) };
-    const vals = { status: val };
-    if (val === "wykonane" && !t.team) { vals.subtasks = JSON.parse(JSON.stringify(before.subtasks)); CT.rules.subLeaves(vals.subtasks).forEach((l) => { l.done = true; }); }
-    const mark = R().saveTask(id, vals).updatedAt;
-    U.toast(`„${t.title.length > 48 ? t.title.slice(0, 47) + "…" : t.title}”: ${U.label(names, val)}.`, { label: "Cofnij", fn: () => {
+  const undoTask = U.undoTask = (id, before, msg) => {
+    const mark = R().get("tasks", id).updatedAt;
+    U.toast(msg, { label: "Cofnij", fn: () => {
       const n = R().get("tasks", id); if (!n || n.updatedAt !== mark) { U.toast("Zadanie zmieniono w międzyczasie. Popraw status na liście albo na karcie."); return; }
-      R().saveTask(id, vals.subtasks ? before : { status: before.status }); if (onUndo) onUndo(); U.toast("Cofnięto zmianę statusu.");
+      const { week, ...vals } = before; R().saveTask(id, vals); if (week !== undefined && week !== n.weekConfirmedAt) R().update("tasks", id, { weekConfirmedAt: week });
+      U.toast("Cofnięto zmianę statusu.");
     } });
   };
+  const cutTitle = (t) => (t.title.length > 48 ? t.title.slice(0, 47) + "…" : t.title);
+  U.setTaskStatus = (id, val, sure) => {
+    const t = R().get("tasks", id); if (!t || t.status === val) return;
+    const p = val === "wykonane" && !t.team && !sure ? CT.rules.taskProgress(t) : null; const left = p ? p.total - p.done : 0;
+    if (left) return U.confirm(`„${cutTitle(t)}” ma ${left} ${U.plural(left, "niezrobiony krok", "niezrobione kroki", "niezrobionych kroków")}. Zamknięcie zadania oznaczy je jako zrobione.`, "Zamknij zadanie", () => U.setTaskStatus(id, val, true));
+    const names = t.team ? CT.config.teamStatuses : CT.config.taskStatuses;
+    const before = { status: t.status, holdAt: t.holdAt || "", holdWhy: t.holdWhy || "" }; const vals = { status: val };
+    if (val === "wykonane" && !t.team) { before.subtasks = JSON.parse(JSON.stringify(t.subtasks || [])); vals.subtasks = JSON.parse(JSON.stringify(before.subtasks)); CT.rules.subLeaves(vals.subtasks).forEach((l) => { l.done = true; }); }
+    R().saveTask(id, vals); undoTask(id, before, `„${cutTitle(t)}”: ${U.label(names, val)}.`);
+  };
+  /* Wstrzymanie zadania: jedno pole, można je pominąć. Data zapisuje się sama. after: np. potwierdzenie w przeglądzie tygodnia. */
+  U.holdTask = (id, after) => {
+    const t = R().get("tasks", id); if (!t) return;
+    U.openForm({ title: "Wstrzymaj zadanie", intro: esc(t.title), saveLabel: "Wstrzymaj zadanie",
+      fields: [{ k: "why", label: "Powód albo osoba, na którą czekasz (opcjonalnie)", wide: true, ph: "np. nazwa firmy, decyzja klienta" }],
+      onSave: (v) => { const before = { status: t.status, holdAt: "", holdWhy: "", week: t.weekConfirmedAt || "" }; R().saveTask(id, { status: "wstrzymane", holdAt: D.today(), holdWhy: v.why }); if (after) after(); undoTask(id, before, `Wstrzymano: „${cutTitle(t)}”.`); } });
+  };
+  U.holdText = (t) => `Wstrzymane${t.holdAt ? ` od ${D.fmtNear(t.holdAt)}` : ""}${t.holdWhy ? `: ${t.holdWhy}` : ""}`;
+  CT.actions["tk-hold"] = (el) => U.holdTask(el.dataset.id);
+  CT.actions["tk-resume"] = (el) => U.setTaskStatus(el.dataset.id, "w_realizacji");
 
   /* --- okno dialogowe --- */
   U.dialog = (html, opts = {}) => {
@@ -177,7 +194,9 @@ CT.views = {};
       default: return wrap(`<input id="${id}" type="${f.type || "text"}" data-k="${f.k}" value="${esc(val ?? "")}" ${req} placeholder="${esc(f.ph || "")}" ${f.max ? `maxlength="${f.max}"` : ""}>`);
     }
   }
-  U.fieldsHtml = (fields, values = {}) => `<div class="fgrid">${fields.map((f) => (f.section ? `<h4 class="fsec">${esc(f.section)}</h4>` : fieldHtml(f, values[f.k]))).join("")}</div>`;
+  /* more: true = pole pod „Więcej pól” */
+  U.fieldsHtml = (fields, values = {}) => { const grid = (l) => `<div class="fgrid">${l.map((f) => (f.section ? `<h4 class="fsec">${esc(f.section)}</h4>` : fieldHtml(f, values[f.k]))).join("")}</div>`; const more = fields.filter((f) => f.more);
+    return grid(fields.filter((f) => !f.more)) + (more.length ? `<details class="fmore"><summary>Więcej pól</summary>${grid(more)}</details>` : ""); };
   U.readFields = (root, fields) => {
     const out = {};
     for (const f of fields) {

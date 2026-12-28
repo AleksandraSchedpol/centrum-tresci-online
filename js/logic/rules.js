@@ -113,7 +113,7 @@ CT.rules = (() => {
     const real = (d, at) => { const x = at ? D.dayOf(at) : ""; return x && (!d || x < d) ? x : d; };
     const st = (done, d) => (done ? "used" : d < t ? "late" : "plan");
     const posts = new Map(R().list("posts", (p) => !!p.topicId).map((p) => [p.id, p]));
-    R().list("versions", (v) => posts.has(v.postId) && v.status !== "anulowany" && !!v.date).forEach((v) => { const pub = v.status === "opublikowany";
+    R().list("versions", (v) => posts.has(v.postId) && v.status !== "anulowany" && !!(v.date || (v.status === "opublikowany" && v.publishedAt))).forEach((v) => { const pub = v.status === "opublikowany";
       add(posts.get(v.postId).topicId, { kind: "post", id: v.id, postId: v.postId, channelId: v.channelId, date: pub ? real(v.date, v.publishedAt) : v.date, state: st(pub, v.date), route: `post/${v.postId}?v=${v.id}`, title: posts.get(v.postId).title }); });
     R().list("newsletters", (n) => !!n.topicId && n.status !== "anulowany" && !!n.date).forEach((n) => { const s = n.status === "wyslany";
       add(n.topicId, { kind: "newsletter", id: n.id, channelId: "", date: s ? real(n.date, n.sentAt) : n.date, state: st(s, n.date), route: `newsletter/plan?nl=${n.id}`, title: n.title }); });
@@ -124,6 +124,23 @@ CT.rules = (() => {
      więc temat zostaje na listach wyboru i można go użyć ponownie. */
   const topicStatus = (t, uses = topicUses(t.id)) => (t.status === "w_planie" && uses.length && uses.every((u) => u.state === "used") ? "wykorzystany" : t.status);
   const daysApart = (a, b) => Math.round((D.toUTC(a) - D.toUTC(b)) / 86400000);
+  /* Posty i newslettery z tematem, które powstają, ale nie mają jeszcze terminu (więc nie ma ich w topicIndex). Zwraca Map: topicId → lista. */
+  function topicDrafts() {
+    const m = new Map(); const add = (id, x) => { if (!m.has(id)) m.set(id, []); m.get(id).push(x); };
+    const posts = new Map(R().list("posts", (p) => !!p.topicId).map((p) => [p.id, p])); const seen = new Set(); const item = (p, ch, q = "") => ({ kind: "post", postId: p.id, channelId: ch, route: `post/${p.id}${q}`, title: p.title });
+    R().list("versions", (v) => posts.has(v.postId)).forEach((v) => { seen.add(v.postId); const p = posts.get(v.postId); if (!v.date && !["anulowany", "opublikowany"].includes(v.status)) add(p.topicId, item(p, v.channelId, `?v=${v.id}`)); });
+    posts.forEach((p) => { if (!seen.has(p.id)) add(p.topicId, item(p, "")); });
+    R().list("newsletters", (n) => !!n.topicId && !n.date && !["anulowany", "wyslany"].includes(n.status)).forEach((n) => add(n.topicId, { kind: "newsletter", channelId: "", route: `newsletter/plan?nl=${n.id}`, title: n.title }));
+    return m;
+  }
+  /* Grupa tematu w Banku: off (odłożony albo ręcznie „Wykorzystany”), plan (ma post przed sobą lub w przygotowaniu),
+     fresh (użyty w ostatnich topicRepeatDays dniach), free (do wzięcia). Z kanałem liczą się tylko użycia na nim. */
+  function topicGroup(t, uses, drafts = [], channelId = "") {
+    if (t.status === "odlozony" || t.status === "wykorzystany") return "off";
+    const on = (x) => !channelId || x.channelId === channelId; const l = uses.filter(on);
+    if (l.some((u) => u.state === "plan") || drafts.some(on)) return "plan";
+    const last = l.find((u) => u.state !== "plan"); return last && daysApart(D.today(), last.date) <= CT.config.topicRepeatDays ? "fresh" : "free";
+  }
   /* Najbliższe użycie tematu na jednym z kanałów w odstępie krótszym niż topicRepeatDays od daty (w obie strony). skipPost: post, którego dotyczy pytanie. */
   function topicRepeat(uses, channelIds, date, skipPost = "") {
     return uses.filter((u) => u.kind === "post" && u.postId !== skipPost && channelIds.includes(u.channelId) && Math.abs(daysApart(date, u.date)) <= CT.config.topicRepeatDays)
@@ -148,7 +165,8 @@ CT.rules = (() => {
   /* Zadania: aktywne = nie w archiwum, W realizacji lub W kolejce (Pomysły i Wykonane nie alarmują).
      Bieżący termin to nowy termin zakończenia (eta), a gdy go brak, termin zakończenia (due). */
   const taskActive = (t) => !t.archived && ["w_realizacji", "w_kolejce"].includes(t.status);
-  const taskOpen = (t) => !t.archived && t.status !== "wykonane";
+  /* Otwarte do pracy: bez wykonanych i wstrzymanych (wstrzymane nie wchodzą do planu tygodnia, Mojego dnia ani do zaległych). */
+  const taskOpen = (t) => !t.archived && !["wykonane", "wstrzymane"].includes(t.status);
   const taskDue = (t) => t.eta || t.due || "";
   /* Aktywne zadania z terminem nie późniejszym niż `until` (bez filtra marki; filtr marki stosuje wywołujący). */
   const tasksDueBy = (until) => R().myTasks((x) => taskActive(x) && taskDue(x) && taskDue(x) <= until);
@@ -175,16 +193,26 @@ CT.rules = (() => {
   const planHit = (n, a, b) => !!n.planFrom && n.planFrom <= b && (n.planTo || n.planFrom) >= a;
   function planSubs(list, a, b) { const out = []; (list || []).forEach((s) => { if (!RL_subDone(s) && planHit(s, a, b)) out.push(s); out.push(...planSubs(s.children, a, b)); }); return out; }
   const RL_subDone = (s) => ((s.children || []).length ? subLeaves(s.children).every((x) => x.done) : !!s.done);
+  /* Kroki na dni. Krok to najniższy poziom podzadań, jego dzień to planFrom (z karty może mieć też koniec, planTo).
+     Niezrobiony krok z minionym dniem jest pokazywany dziś. To tylko wyliczenie: zapisana data się nie zmienia, nic nie trafia do historii.
+     Zrobiony krok zostaje w dniu, w którym go zrobiono. */
+  const stepDay = (s) => { const t = D.today(); return !s.planFrom ? "" : s.done ? (s.doneAt ? D.dayOf(s.doneAt) : s.planFrom) : s.planFrom > t ? s.planFrom : t; };
+  const stepLate = (s) => (!s.done && s.planFrom && (s.planTo || s.planFrom) < D.today() ? s.planFrom : "");
+  const stepsOn = (t, a, b) => { const out = []; const walk = (l, up) => (l || []).forEach((s) => { if ((s.children || []).length) { walk(s.children, s.title); return; } const day = stepDay(s); if (day && day >= a && day <= b) out.push({ taskId: t.id, task: t.title, up, id: s.id, title: s.title, done: !!s.done, day, late: stepLate(s) }); }); walk(t.subtasks, ""); return out; };
+  /* Kroki otwartych zadań w tygodniu (poniedziałek a), każdy raz. W dniu: zaległe, do zrobienia, zrobione. */
+  const weekSteps = (a) => { const PR = { "A+": 0, B: 1, C: 2, D: 3 }; const b = D.addDays(a, 6);
+    return R().myTasks(taskOpen).flatMap((t) => stepsOn(t, a, b).map((s) => ({ ...s, pr: PR[t.priority] ?? 2 }))).sort((x, y) => x.day.localeCompare(y.day) || x.done - y.done || (y.late ? 1 : 0) - (x.late ? 1 : 0) || x.late.localeCompare(y.late) || x.pr - y.pr); };
+  const stepsToday = (t) => stepsOn(t, D.today(), D.today()).filter((s) => !s.done);
   const STATUS_ORD = { w_realizacji: 0, w_kolejce: 1, pomysly: 2 };
   /* Zadania z pracą zaplanowaną w tygodniu: [{ t, own, subs }], najpierw W realizacji, potem wg początku planu. */
   function weekWork(a) {
     const b = D.addDays(a, 6);
-    return R().myTasks((t) => !t.archived && t.status !== "wykonane").map((t) => ({ t, own: planHit(t, a, b), subs: planSubs(t.subtasks, a, b) }))
+    return R().myTasks(taskOpen).map((t) => ({ t, own: planHit(t, a, b), subs: planSubs(t.subtasks, a, b) }))
       .filter((r) => r.own || r.subs.length)
       .sort((p, q) => STATUS_ORD[p.t.status] - STATUS_ORD[q.t.status] || (p.t.planFrom || "9").localeCompare(q.t.planFrom || "9"));
   }
   /* W realizacji, ale bez planu na tydzień (ani zadanie, ani żadne podzadanie). */
-  const noPlanTasks = (a) => { const b = D.addDays(a, 6); return R().myTasks((t) => !t.archived && t.status === "w_realizacji" && !planHit(t, a, b) && !planSubs(t.subtasks, a, b).length); };
+  const noPlanTasks = (a) => { const b = D.addDays(a, 6); return R().myTasks((t) => !t.archived && t.status === "w_realizacji" && !planHit(t, a, b) && !planSubs(t.subtasks, a, b).length && !(D.today() >= a && D.today() <= b && stepsToday(t).length)); };
   /* Terminy zakończenia (bieżące) przypadające w tygodniu, zadania aktywne. */
   const weekDeadlines = (a) => { const b = D.addDays(a, 6); return R().myTasks((t) => taskActive(t) && taskDue(t) >= a && taskDue(t) <= b).sort((x, y) => taskDue(x).localeCompare(taskDue(y))); };
   /* Zadania z postów (Etap F): WYLICZANE, nigdzie nie zapisywane. Jedno zadanie na post. Otwarte, dopóki któraś niezanulowana
@@ -215,8 +243,8 @@ CT.rules = (() => {
     });
     return out.sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
   }
-  /* Cotygodniowe potwierdzenie: W realizacji oraz W kolejce z terminem w ciągu 14 dni. Sprawdzone = potwierdzone od początku tego tygodnia. */
-  const reviewable = () => R().myTasks((t) => !t.archived && (t.status === "w_realizacji" || (t.status === "w_kolejce" && taskDue(t) && dayDiff(taskDue(t), D.today()) <= 14)));
+  /* Cotygodniowe potwierdzenie: W realizacji, Wstrzymane oraz W kolejce z terminem w ciągu 14 dni. Sprawdzone = potwierdzone od początku tego tygodnia. */
+  const reviewable = () => R().myTasks((t) => !t.archived && (["w_realizacji", "wstrzymane"].includes(t.status) || (t.status === "w_kolejce" && taskDue(t) && dayDiff(taskDue(t), D.today()) <= 14)));
   const reviewed = (t) => !!t.weekConfirmedAt && t.weekConfirmedAt >= D.weekStart(D.today());
   /* Przypomnienie po otwarciu aplikacji: od wybranego dnia tygodnia (1 = poniedziałek) aż wszystko będzie sprawdzone. */
   function reviewReminder() {
@@ -233,11 +261,36 @@ CT.rules = (() => {
     const tasks = R().myTasks((t) => hit(taskDoneDay(t))); const newsletters = R().list("newsletters", (n) => n.status === "wyslany" && hit(D.dayOf(n.sentAt)));
     return { tasks, posts: [...posts.values()], versions: vs.length, newsletters, n: tasks.length + posts.size + newsletters.length };
   }
+  /* ---------- Raport dla zarządu ----------
+     Okresy co 14 dni od settings.reportFrom. cur = okres, w którym jest dziś; def = ostatni zakończony (przed końcem pierwszego: pierwszy). */
+  const REP_DAYS = 14;
+  function repPeriods() {
+    const s0 = R().settings().reportFrom || D.weekStart(D.today()); const cur = Math.max(0, Math.floor(dayDiff(D.today(), s0) / REP_DAYS));
+    return { cur, def: Math.max(0, cur - 1), next: D.addDays(s0, REP_DAYS * (cur + 1)), at: (i) => [D.addDays(s0, REP_DAYS * i), D.addDays(s0, REP_DAYS * (i + 1) - 1)] };
+  }
+  /* Przesunięcie: tylko gdy nowy termin różni się od pierwotnego. days = null, gdy nie było pierwotnego. */
+  const taskShift = (t) => (t.eta && t.eta !== t.due ? { days: t.due ? dayDiff(t.eta, t.due) : null, n: taskMoves(t) } : null);
+  const repState = (t) => { const d = taskDue(t); return t.status === "wstrzymane" ? "wstrzymane" : d && d < D.today() ? "po_terminie" : t.status === "w_kolejce" ? "w_kolejce" : taskShift(t) ? "przesuniete" : !d ? "bez_terminu" : "w_terminie"; };
+  /* Stan na dziś, a zakres a..b decyduje tylko o zadaniach wykonanych. W kolejce wchodzą, gdy są po terminie albo przesunięte.
+     f = { k: pole zadania, v: wartość } zawęża liczby i tabele. Wykonane obejmują też zadania przeniesione później do archiwum. */
+  function boardReport(a, b, f) {
+    const hit = (t) => !f || (t[f.k] || "").trim() === f.v; const mine = R().myTasks(hit);
+    const rows = mine.filter((t) => !t.archived && (["w_realizacji", "wstrzymane"].includes(t.status) || (t.status === "w_kolejce" && (taskShift(t) || (taskDue(t) && taskDue(t) < D.today())))))
+      .map((t) => ({ t, state: repState(t), due: taskDue(t), shift: taskShift(t), p: taskProgress(t), subs: (t.subtasks || []).filter((s) => (s.children || []).length).map((s) => ({ title: s.title, ...taskProgress({ subtasks: s.children }) })) }));
+    const w = (x) => (x.state === "po_terminie" ? 0 : x.state === "wstrzymane" ? 2 : 1);
+    rows.sort((x, y) => w(x) - w(y) || (x.due || "9").localeCompare(y.due || "9") || x.t.title.localeCompare(y.t.title, "pl"));
+    const names = ((R().settings().taskLists || {}).groups || []).slice(); rows.forEach((x) => { if (x.t.group && !names.includes(x.t.group)) names.push(x.t.group); });
+    const groups = names.concat([""]).map((g) => ({ name: g, rows: rows.filter((x) => (x.t.group || "") === g) })).filter((g) => g.rows.length);
+    const done = mine.map((t) => ({ t, day: taskDoneDay(t), due: taskDue(t) })).filter((x) => x.day && x.day >= a && x.day <= b).map((x) => ({ ...x, diff: x.due ? dayDiff(x.day, x.due) : null })).sort((x, y) => x.day.localeCompare(y.day) || x.t.title.localeCompare(y.t.title, "pl"));
+    const n = (fn) => rows.filter(fn).length;
+    return { groups, done, noDay: mine.filter((t) => !t.archived && t.status === "wykonane" && !taskDoneDay(t)).length,
+      n: { done: done.length, active: n((x) => x.t.status === "w_realizacji"), hold: n((x) => x.state === "wstrzymane"), late: n((x) => x.state === "po_terminie"), moved: n((x) => !!x.shift) } };
+  }
   /* Własne otwarte zadania tygodnia: plan pracy albo termin w tygodniu; w bieżącym tygodniu także zaległe. */
   function weekTasks(a) {
     const b = D.addDays(a, 6); const t = D.today(); const cur = t >= a && t <= b; const PR = { "A+": 0, B: 1, C: 2, D: 3 }; const pr = (x) => (x.priority in PR ? PR[x.priority] : 2);
     const due = (k) => (taskActive(k) ? taskDue(k) : "");
-    return R().myTasks(taskOpen).filter((k) => planHit(k, a, b) || planSubs(k.subtasks, a, b).length || (due(k) && due(k) <= b && (due(k) >= a || cur)))
+    return R().myTasks(taskOpen).filter((k) => planHit(k, a, b) || planSubs(k.subtasks, a, b).length || (cur && stepsToday(k).length) || (due(k) && due(k) <= b && (due(k) >= a || cur)))
       .sort((x, y) => (due(y) && due(y) < t ? 1 : 0) - (due(x) && due(x) < t ? 1 : 0) || (y.hard ? 1 : 0) - (x.hard ? 1 : 0) || pr(x) - pr(y) || (due(x) || "9").localeCompare(due(y) || "9"));
   }
   /* Paski tygodnia (poniedziałek a): { mine, posts, pubs, people, queue }. Pasek: from, to (przycięte do tygodnia), due = termin zakończenia.
@@ -314,7 +367,9 @@ CT.rules = (() => {
       const it = { kind: "task", id: k.id, title: k.title, priority: k.priority, hard: !!k.hard };
       const tail = [k.group, p ? `${p.done} z ${p.total} kroków` : ""].filter(Boolean);
       const say = (x) => [x, ...tail].filter(Boolean).join(" · ");
-      const subsNow = planSubs(k.subtasks, t, t); const now = planHit(k, t, t) || subsNow.length > 0;
+      /* kroki na dziś (także zaległe) idą osobno, do odhaczenia; w opisie zostają podzadania z krokami, które mają własny plan */
+      const left = stepsToday(k); if (left.length) it.steps = [...left, ...stepsOn(k, t, t).filter((s) => s.done)];
+      const subsNow = planSubs(k.subtasks, t, t).filter((s) => (s.children || []).length); const now = planHit(k, t, t) || subsNow.length > 0 || left.length > 0;
       const plan = now ? `W planie na dziś${subsNow.length ? `: ${subsNow.map((s) => s.title).join(", ")}` : ""}` : "";
       if (due && due <= t) { put({ ...it, date: due, sub: say(due < t ? `Termin ${relDay(due)}` : "Termin zakończenia dziś") }); continue; }
       if (now) { put({ ...it, date: t, sub: say(plan + (due ? `, termin ${relDay(due)}` : "")) }); continue; }
@@ -516,6 +571,12 @@ CT.rules = (() => {
     });
     return Object.values(rows);
   }
+  /* „Kto nad czym pracuje” (raport dla zarządu): godziny i liczby z personReport, czyli te same co w Rozliczeniu, plus nazwy zadań z godzinami osoby. */
+  function teamWork(from, to) {
+    const inR = (d) => d >= from && d <= to;
+    return personReport(from, to).map((p) => ({ ...p, list: R().teamAll((t) => (t.assigneeId === p.id && ((t.planDays || []).some(inR) || (t.timeEntries || []).some((e) => inR(e.date)))) || (t.timeEntries || []).some((e) => e.personId === p.id && inR(e.date)))
+      .map((t) => ({ title: t.title, h: round2((t.timeEntries || []).filter((e) => e.personId === p.id && inR(e.date)).reduce((n, e) => n + (Number(e.hours) || 0), 0)) })).sort((x, y) => y.h - x.h || x.title.localeCompare(y.title, "pl")) })).sort((x, y) => y.spentH - x.spentH);
+  }
   /* Co wymaga uwagi w Team: do przydzielenia, przekroczony limit godzin, zadanie czeka na inne, termin minął, brak działu. */
   function teamAttention() {
     const out = []; const today = D.today();
@@ -531,7 +592,7 @@ CT.rules = (() => {
     return out.sort((a, b) => b.s - a.s);
   }
 
-  return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamAttention,
-    FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, relDay, planHit, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
-    topicIndex, topicUses, topicStatus, topicRepeat, dayAgenda, closedIn, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, fixedDays, weekMin, minWarnWeek, byMin, slotDays, hasRhythm, hasGfx, planState, nlState, publications, needsAttention, fileChecks, engagement };
+  return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamWork, teamAttention,
+    FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, relDay, planHit, stepDay, stepLate, stepsOn, stepsToday, weekSteps, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
+    topicIndex, topicUses, topicStatus, topicDrafts, topicGroup, topicRepeat, dayAgenda, closedIn, repPeriods, taskShift, repState, boardReport, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, fixedDays, weekMin, minWarnWeek, byMin, slotDays, hasRhythm, hasGfx, planState, nlState, publications, needsAttention, fileChecks, engagement };
 })();

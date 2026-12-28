@@ -9,7 +9,10 @@ CT.mockData = {
       approvalEnabled: false,
       users: { smm: "Social Media Manager", przelozony: "Przełożony" },
       statusOverrides: {}, taskReviewDay: 1, shownTabs: [],
+      taskView: { by: "status", col: {} }, /* lista zadań: ostatni widok (status | grupa) i ręcznie zwinięte lub rozwinięte sekcje */
+      reportFrom: "2026-12-14", /* od tego dnia liczą się dwutygodniowe okresy raportu dla zarządu */
       taskLists: JSON.parse(JSON.stringify(CT.config.taskListDefaults)),
+      stepTemplates: JSON.parse(JSON.stringify(CT.config.stepTemplateDefaults)),
       videoStatuses: CT.config.defaultVideoStatuses.slice(),
       briefing: { enabled: false, time: "08:15", days: [1, 2, 3, 4, 5], recipient: "", onlyAlerts: false,
         scope: { today: true, confirm: true, late: true, approvals: true, fixes: true, tasks: true, team: true, next2: true } },
@@ -53,14 +56,15 @@ CT.mockData = {
       t(4, "LinkedIn: jedna liczba, jedno zdanie", "1.91:1", [], "pomysl", "affinity", "Duża liczba i krótki komentarz."),
     ];
   },
-  /* Zadanie (model v2) z wartościami domyślnymi wszystkich pól. subtasks: [{id,title,done,planFrom,planTo,children:[]}]. */
+  /* Zadanie (model v2) z wartościami domyślnymi wszystkich pól. subtasks: [{id,title,done,doneAt,planFrom,planTo,children:[]}].
+     holdAt i holdWhy: od kiedy i dlaczego zadanie jest wstrzymane (tylko przy statusie wstrzymane). */
   taskCreate(o) {
     const now = CT.dates.nowISO();
     return Object.assign({
       id: "", createdAt: now, updatedAt: now, title: "", description: "", status: "w_kolejce", archived: false, priority: "C",
       owner: "smm", brandId: "", channelId: "", postId: "", campaignId: "", assetId: "",
       group: "", taskBrand: "", direction: "", type: "", salesChannel: "", start: "", hard: false, partner: "", requester: "", www: "", effort: null,
-      due: "", eta: "", planFrom: "", planTo: "", weekConfirmedAt: "", subtasks: [], history: [], legacy: null,
+      due: "", eta: "", planFrom: "", planTo: "", weekConfirmedAt: "", holdAt: "", holdWhy: "", subtasks: [], history: [], legacy: null,
       /* Team: team=true to zadanie zespołu (poza „Moje zadania”). assigneeId puste = „Do przydzielenia”. dept: "digital" | "ecommerce" | "".
          planDays: dni pracy (RRRR-MM-DD), estH: plan godzin rozłożony równo na planDays, effect: kryterium ukończenia,
          dependsOn: id zadania, od którego zależy, timeEntries: [{id,personId,date,hours,note,at}]. */

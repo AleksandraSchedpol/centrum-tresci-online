@@ -4,7 +4,7 @@
   const U = CT.ui; const C = CT.config; const D = CT.dates;
   const R = () => CT.repo; const RL = () => CT.rules; const esc = U.esc;
   const ov = () => (U.state.ov = U.state.ov || { rvMove: {}, okOpen: false });
-  const SCOL = { w_realizacji: "#1F5F5C", w_kolejce: "#B8832F", pomysly: "#7A6A9A", wykonane: "#4C8B5E" };
+  const SCOL = { w_realizacji: "#1F5F5C", w_kolejce: "#B8832F", pomysly: "#7A6A9A", wstrzymane: "#5B6B8C", wykonane: "#4C8B5E" };
   const PCOL = { "A+": "#4A1E3F", B: "#2B63B8", C: "#3C9AA0", D: "#9AA9AE" };
   const sLabel = (s) => U.label(C.taskStatuses, s);
   const fd = CT.dates.fmtNear;
@@ -40,11 +40,12 @@
   function review() {
     const items = RL().reviewable(); const done = items.filter(RL().reviewed); const pend = items.filter((x) => !RL().reviewed(x));
     const a = D.weekStart(D.today()); const b = D.addDays(a, 6); const pc = items.length ? Math.round((done.length / items.length) * 100) : 0;
-    const card = (x, ok) => { const p = RL().taskProgress(x); const al = RL().taskAlerts(x).sort((m, n) => n.s - m.s); const mv = ov().rvMove[x.id]; const last = (x.history || []).slice(-1)[0];
+    const card = (x, ok) => { const p = RL().taskProgress(x); const al = RL().taskAlerts(x).sort((m, n) => n.s - m.s); const mv = ov().rvMove[x.id]; const hold = x.status === "wstrzymane";
       return `<div class="ovrc${ok ? " ok" : ""}" style="--pc:${PCOL[x.priority] || "#C9D4D8"}"><div class="ovrh"><div><b data-act="tk-open" data-id="${x.id}" role="button" tabindex="0">${esc(x.title)}</b>${x.group ? `<small>${esc(x.group)}</small>` : ""}${stc(x.status)}${x.hard ? `<span class="tkhard"><b>!</b>Nieprzekładalne</span>` : ""}</div>${ok ? `<span class="ovok">✓ sprawdzone</span>` : ""}</div>
-        <div class="ovrm">${RL().taskDue(x) ? `<span><small>Termin</small><b>${fd(x.due)}</b>${x.eta ? ` → <b>${fd(x.eta)}</b>` : ""} <em>${rel(RL().taskDue(x))}</em></span>` : `<span class="muted">bez terminu</span>`}<span>${p ? `<span class="tkbar inl"><i style="width:${(p.done / p.total) * 100}%"></i></span><small>${p.done} z ${p.total} kroków</small>` : `<small>bez podzadań</small>`}</span>${x.weekConfirmedAt ? `<small>Ostatni przegląd: ${fd(x.weekConfirmedAt)}</small>` : ""}</div>
+        <div class="ovrm">${RL().taskDue(x) ? `<span><small>Termin</small><b>${fd(x.due)}</b>${x.eta ? ` → <b>${fd(x.eta)}</b>` : ""} <em>${rel(RL().taskDue(x))}</em></span>` : `<span class="muted">bez terminu</span>`}<span>${p ? `<span class="tkbar inl"><i style="width:${(p.done / p.total) * 100}%"></i></span><small>${p.done} z ${p.total} kroków</small>` : ""}</span>${x.weekConfirmedAt ? `<small>Ostatni przegląd: ${fd(x.weekConfirmedAt)}</small>` : ""}</div>
         ${al.length ? `<div class="tkal">${al.map((y) => `<span class="al s${y.s}">${y.s === 2 ? "⚠" : "●"} ${esc(y.x)}</span>`).join("")}</div>` : ""}
-        ${ok ? "" : `<div class="ovq">Czy w tym tygodniu to zadanie będzie realizowane?</div><div class="ovra"><button class="btn small primary" data-act="rv-ok" data-id="${x.id}">✓ Tak, realizuję</button><button class="btn small ghost" data-act="rv-movef" data-id="${x.id}">⇄ Przesuwam termin</button>${x.status === "w_realizacji" ? `<button class="btn small ghost" data-act="rv-hold" data-id="${x.id}">⏸ Wstrzymaj (do kolejki)</button>` : ""}<button class="btn small ghost" data-act="tk-open" data-id="${x.id}">Otwórz kartę</button></div>
+        ${hold ? `<p class="tkholdt">${esc(U.holdText(x))}</p>` : ""}
+        ${ok ? "" : hold ? `<div class="ovq">Czy to zadanie dalej czeka?</div><div class="ovra"><button class="btn small primary" data-act="rv-ok" data-id="${x.id}">Tak, dalej wstrzymane</button><button class="btn small ghost" data-act="rv-resume" data-id="${x.id}">Wznów zadanie</button><button class="btn small ghost" data-act="tk-open" data-id="${x.id}">Otwórz kartę</button></div>` : `<div class="ovq">Czy w tym tygodniu to zadanie będzie realizowane?</div><div class="ovra"><button class="btn small primary" data-act="rv-ok" data-id="${x.id}">✓ Tak, realizuję</button><button class="btn small ghost" data-act="rv-movef" data-id="${x.id}">⇄ Przesuwam termin</button><button class="btn small ghost" data-act="rv-hold" data-id="${x.id}">⏸ Wstrzymaj zadanie</button><button class="btn small ghost" data-act="tk-open" data-id="${x.id}">Otwórz kartę</button></div>
         ${mv ? `<div class="tkmv"><label>Nowy termin zakończenia</label><input type="date" id="rvd-${x.id}" min="${D.addDays(D.today(), 1)}"><label>Powód</label><input id="rvw-${x.id}" placeholder="np. czekam na grafiki, inny priorytet"><label>Zgoda na przesunięcie <i>(opcjonalnie)</i></label><input id="rvo-${x.id}" placeholder="kto i kiedy się zgodził"><button class="btn small primary" data-act="rv-move" data-id="${x.id}">Zapisz i potwierdź</button></div>` : ""}`}</div>`; };
     return `<h2 class="sh" id="przeglad-tygodnia">Cotygodniowe potwierdzenie zadań</h2>
       <div class="ovrhd"><div class="tkring${items.length ? "" : " none"}" style="--p:${pc}"><b>${done.length}/${items.length}</b></div><div><h3>Tydzień ${fd(a)} – ${fd(b)}</h3><p class="muted small">${pend.length ? `Do sprawdzenia: ${pend.length}` : items.length ? "Przegląd zakończony ✓ Kolejny od poniedziałku." : "Brak zadań do przeglądu."}</p></div>
@@ -58,7 +59,7 @@
     const all = R().myTasks((x) => !x.archived); const N = all.length || 1; const act = all.filter(RL().taskActive);
     const cnt = (k) => all.filter((x) => x.status === k).length;
     const bar = (l, n, color) => `<div class="ovbr"><span>${esc(l)}</span><div class="ovmt"><i style="width:${(n / N) * 100}%;background:${color}"></i></div><b>${n}</b></div>`;
-    const kStatus = ["w_realizacji", "w_kolejce", "pomysly"].map((k) => `<div class="ovkp" style="--c:${SCOL[k]}"><small>${sLabel(k)}</small><b>${cnt(k)}</b><div class="ovmt"><i style="width:${(cnt(k) / N) * 100}%;background:${SCOL[k]}"></i></div></div>`).join("");
+    const kStatus = ["w_realizacji", "w_kolejce", "pomysly", "wstrzymane"].filter((k) => k !== "wstrzymane" || cnt(k)).map((k) => `<div class="ovkp" style="--c:${SCOL[k]}"><small>${sLabel(k)}</small><b>${cnt(k)}</b><div class="ovmt"><i style="width:${(cnt(k) / N) * 100}%;background:${SCOL[k]}"></i></div></div>`).join("");
     const hard = act.filter((x) => x.hard).length; const moved = all.filter((x) => RL().taskMoves(x) > 0).sort((p, q) => RL().taskMoves(q) - RL().taskMoves(p));
     const prio = [...C.taskPriorities.map(([p]) => p), ""].map((p) => bar(p ? `${p} ${C.taskPriorityNames[p]}` : "bez priorytetu", all.filter((x) => (x.priority || "") === p).length, PCOL[p] || "#9AA9AE")).join("");
     const cur = (x) => RL().taskDue(x); const dd = (x) => RL().dayDiff(cur(x), t);
@@ -66,7 +67,7 @@
       .map(([l, f]) => bar(l, act.filter((x) => cur(x) && f(x)).length, l === "Po terminie" ? "#C23B4B" : "#1F5F5C")).join("") + bar("Bez terminu", act.filter((x) => !cur(x)).length, "#9AA9AE");
     const names = (R().settings().taskLists.groups || []).slice(); all.forEach((x) => { if (x.group && !names.includes(x.group)) names.push(x.group); });
     const grp = names.concat([""]).map((g) => { const xs = all.filter((x) => (x.group || "") === g); if (!xs.length) return ""; const leaves = xs.flatMap((x) => RL().subLeaves(x.subtasks)); const d = leaves.filter((l) => l.done).length; const al = xs.filter((x) => RL().taskAlerts(x).some((y) => y.s === 2)).length;
-      return `<tr><td>${esc(g || "Bez grupy")}</td><td>${xs.length}</td><td>${leaves.length ? `<div class="ovmt"><i style="width:${(d / leaves.length) * 100}%"></i></div><small>${d} z ${leaves.length} kroków</small>` : "<small>bez podzadań</small>"}</td><td>${al ? `<span class="al s2">⚠ ${al}</span>` : "–"}</td></tr>`; }).join("");
+      return `<tr><td>${esc(g || "Bez grupy")}</td><td>${xs.length}</td><td>${leaves.length ? `<div class="ovmt"><i style="width:${(d / leaves.length) * 100}%"></i></div><small>${d} z ${leaves.length} kroków</small>` : ""}</td><td>${al ? `<span class="al s2">⚠ ${al}</span>` : "–"}</td></tr>`; }).join("");
     const no = RL().noPlanTasks(a);
     return `${U.weekMap()}${U.reviewBanner()}
       <details class="card ovpnl zdet" data-more="plan"${U.state.day && U.state.day.more.plan ? " open" : ""}><summary>Szczegóły planu i terminy zadań <small>${fd(a)} – ${fd(D.addDays(a, 6))}</small></summary><h4 class="ovh2">Pracuję nad <small>zaplanowana praca, to nie są terminy oddania</small></h4>${planWeekBlock(a)}
@@ -82,7 +83,8 @@
 
   /* ---------- akcje przeglądu ---------- */
   CT.actions["rv-ok"] = (el) => { R().confirmTaskWeek(el.dataset.id); };
-  CT.actions["rv-hold"] = (el) => { R().saveTask(el.dataset.id, { status: "w_kolejce" }, { note: "Wstrzymane w przeglądzie tygodnia: z „W realizacji” do kolejki." }); R().confirmTaskWeek(el.dataset.id); U.toast("Zadanie przeniesiono do kolejki."); };
+  CT.actions["rv-hold"] = (el) => { const id = el.dataset.id; U.holdTask(id, () => R().confirmTaskWeek(id)); };
+  CT.actions["rv-resume"] = (el) => { const id = el.dataset.id; R().confirmTaskWeek(id); U.setTaskStatus(id, "w_realizacji"); };
   CT.actions["rv-movef"] = (el) => { const m = ov().rvMove; m[el.dataset.id] = !m[el.dataset.id]; CT.render(); };
   CT.actions["rv-move"] = (el) => {
     const id = el.dataset.id; const v = (p) => (document.getElementById(`${p}-${id}`) || {}).value || "";
