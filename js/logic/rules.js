@@ -251,11 +251,11 @@ CT.rules = (() => {
     const posts = new Map();
     R().list("versions", (v) => inFilter(v) && v.status !== "anulowany" && v.date >= a && v.date <= b).forEach((v) => {
       const key = `${v.postId}|${v.date}`; const done = v.status === "opublikowany"; const p = posts.get(key);
-      const miss = done ? [] : issues(v);
-      if (p) { p.where.push(R().chName(v.channelId)); p.done = p.done && done; miss.forEach((m) => { if (!p.miss.includes(m)) p.miss.push(m); }); if (!p.assetId) p.assetId = (v.assetIds || [])[0]; return; }
-      posts.set(key, { id: v.id, route: `post/${v.postId}?v=${v.id}`, title: R().postTitle(v), from: v.date, to: v.date, time: v.time || "", assetId: (v.assetIds || [])[0], where: [R().chName(v.channelId)], done, miss });
+      const miss = done ? [] : issues(v); const ch = R().get("channels", v.channelId); const plat = ch ? ch.platform : "";
+      if (p) { p.where.push(R().chName(v.channelId)); if (plat && !p.plats.includes(plat)) p.plats.push(plat); p.done = p.done && done; miss.forEach((m) => { if (!p.miss.includes(m)) p.miss.push(m); }); if (!p.assetId) p.assetId = (v.assetIds || [])[0]; return; }
+      posts.set(key, { id: v.id, route: `post/${v.postId}?v=${v.id}`, title: R().postTitle(v), from: v.date, to: v.date, time: v.time || "", assetId: (v.assetIds || [])[0], where: [R().chName(v.channelId)], plats: plat ? [plat] : [], done, miss });
     });
-    const news = R().list("newsletters", (n) => n.date && n.date >= a && n.date <= b && n.status !== "anulowany").map((n) => ({ id: n.id, route: `newsletter/plan?nl=${n.id}`, title: `Newsletter: ${n.title}`, from: n.date, to: n.date, time: "", where: [], done: n.status === "wyslany", miss: [], nl: true }));
+    const news = R().list("newsletters", (n) => n.date && n.date >= a && n.date <= b && n.status !== "anulowany").map((n) => ({ id: n.id, route: `newsletter/plan?nl=${n.id}`, title: `Newsletter: ${n.title}`, from: n.date, to: n.date, time: "", where: [], plats: ["newsletter"], done: n.status === "wyslany", miss: [], nl: true }));
     const pubs = publications(a, b).map((p) => { const v = p.rec; const nl = p.kind === "newsletter"; const ch = nl ? null : R().get("channels", v.channelId);
       return { id: p.id, route: nl ? `newsletter/plan?nl=${p.id}` : `post/${v.postId}?v=${p.id}`, title: nl ? v.title : R().postTitle(v), from: p.date, to: p.date, time: p.time, assetId: nl ? "" : (v.assetIds || [])[0],
         where: [nl ? "Newsletter" : ch.name], platform: nl ? "newsletter" : ch.platform, done: p.state === "pub", miss: p.state === "pub" ? [] : nl ? (v.status === "gotowy" ? [] : ["w przygotowaniu"]) : issues(v), nl }; });
@@ -296,14 +296,14 @@ CT.rules = (() => {
         : done ? (v.date <= t ? "Opublikuj i potwierdź" : "Gotowy do publikacji")
         : approval() && v.status === "do_akceptacji" ? "Czeka na akceptację" : approval() && v.status === "poprawki" ? "Nanieś poprawki" : "Dokończ i zaplanuj publikację";
       const key = `${v.postId}|${v.date}|${need}`; const ch = R().get("channels", v.channelId);
-      if (!posts.has(key)) posts.set(key, { kind: "post", id: v.id, date: v.date, title: R().postTitle(v), need, ok: done && !miss.length, where: [], route: `post/${v.postId}?v=${v.id}` });
-      posts.get(key).where.push(`${ch ? ch.name : ""}${v.time ? " " + v.time : ""}`);
+      if (!posts.has(key)) posts.set(key, { kind: "post", id: v.id, date: v.date, title: R().postTitle(v), need, ok: done && !miss.length, where: [], plats: [], route: `post/${v.postId}?v=${v.id}` });
+      const it = posts.get(key); it.where.push(`${ch ? ch.name : ""}${v.time ? " " + v.time : ""}`); if (ch && !it.plats.includes(ch.platform)) it.plats.push(ch.platform);
     }
     posts.forEach((it) => put({ ...it, sub: `${it.need} · ${it.where.join(", ")}` }));
 
     for (const n of R().list("newsletters", (x) => x.date && x.date <= end && !["wyslany", "anulowany"].includes(x.status))) {
       const l = R().get("nlLists", n.listId); const ok = n.status === "gotowy";
-      put({ kind: "newsletter", id: n.id, date: n.date, ok, title: `${l ? l.short || l.name : "Newsletter"}: ${n.title}`, sub: ok ? "Gotowy do wysyłki" : `Do przygotowania, status: ${CT.ui.label(CT.config.nlStatuses, n.status)}`, route: `newsletter/plan?nl=${n.id}` });
+      put({ kind: "newsletter", id: n.id, date: n.date, ok, plats: ["newsletter"], title: `${l ? l.short || l.name : "Newsletter"}: ${n.title}`, sub: ok ? "Gotowy do wysyłki" : `Do przygotowania, status: ${CT.ui.label(CT.config.nlStatuses, n.status)}`, route: `newsletter/plan?nl=${n.id}` });
     }
 
     for (const k of R().myTasks(taskOpen)) {

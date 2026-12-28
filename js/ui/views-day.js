@@ -9,31 +9,6 @@
   const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
   const TICK = '<svg viewBox="0 0 16 16" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
 
-  /* ---------- grafika: łazienka, która zapełnia się wraz z postępem dnia (p od 0 do 1) ---------- */
-  function scene(p, eve) {
-    const g = eve ? ["#F3C6D0", "#8A2B4B", "#7FB0AB", "#E9A48E"] : ["#8A2B4B", "#EFA9B8", "#1F5F5C", "#C9D3A8"]; const lit = Math.round(p * 48);
-    const metal = eve ? "#B9A2B5" : "#2B2A2E"; const frame = eve ? "#E8CBD6" : "#fff"; let tiles = "";
-    for (let r = 0; r < 6; r++) for (let c = 0; c < 8; c++) {
-      const i = r * 8 + c; const x = 480 + c * 30; const y = 12 + r * 30;
-      tiles += `<rect x="${x}" y="${y}" width="29" height="29" rx="2" fill="${eve ? "#5C3A5D" : "#FBECEC"}"/>`;
-      if ((i * 17) % 48 >= lit) continue;
-      const q = [`M${x + 29} ${y}A29 29 0 0 0 ${x} ${y + 29}H${x + 29}Z`, `M${x} ${y}A29 29 0 0 1 ${x + 29} ${y + 29}H${x}Z`, `M${x} ${y + 29}A29 29 0 0 0 ${x + 29} ${y}H${x}Z`, `M${x + 29} ${y + 29}A29 29 0 0 1 ${x} ${y}H${x + 29}Z`][(r * 2 + c) % 4];
-      tiles += `<rect x="${x}" y="${y}" width="29" height="29" rx="2" fill="${g[(i * 3 + r) % 4]}"/><path d="${q}" fill="${g[(i * 3 + r + 1 + (c % 2)) % 4]}"/>`;
-    }
-    const leaf = (x, y, r, s) => `<ellipse cx="${x}" cy="${y}" rx="8" ry="25" transform="rotate(${r} ${x} ${y + 25})" fill="${s}"/>`;
-    return `<svg viewBox="0 0 720 240" aria-hidden="true"><defs><linearGradient id="zsky" x1="0" y1="0" x2="0" y2="1">${eve ? '<stop offset="0" stop-color="#3C3270"/><stop offset=".6" stop-color="#C8688A"/><stop offset="1" stop-color="#F6B08E"/>' : '<stop offset="0" stop-color="#BFDDEA"/><stop offset="1" stop-color="#FBE9D6"/>'}</linearGradient><clipPath id="zwin"><path d="M20 140V72a50 50 0 0 1 100 0V140Z"/></clipPath></defs>
-      <g class="far"><g clip-path="url(#zwin)"><rect x="20" y="20" width="100" height="120" fill="url(#zsky)"/><circle cx="${eve ? 92 : 86}" cy="${eve ? 52 : 66}" r="${eve ? 9 : 15}" fill="${eve ? "#FFF3DC" : "#F2B45C"}"/><ellipse cx="45" cy="142" rx="60" ry="34" fill="${eve ? "#5B3A6B" : "#8FB59A"}"/><ellipse cx="112" cy="146" rx="48" ry="28" fill="${eve ? "#3F2852" : "#5F917B"}"/></g>
-      <path d="M20 140V72a50 50 0 0 1 100 0V140ZM70 22V140M20 88H120" fill="none" stroke="${frame}" stroke-width="5"/><rect x="12" y="138" width="116" height="7" rx="3" fill="${frame}"/></g>
-      <g class="mid"><path d="M286 0V40" stroke="${eve ? "#B9A2B5" : "#3A1A32"}" stroke-width="2.5"/>${eve || p > 0 ? `<path opacity="${eve ? 0.34 : 0.5}" d="M262 64H310L360 192H212Z" fill="${eve ? "#FFD9A0" : "#FFF3D6"}"/>` : ""}<path d="M260 64a26 26 0 0 1 52 0Z" fill="${eve ? "#F6B9A4" : "#C9862B"}"/>
-      <g transform="translate(158 192) scale(${(0.55 + 0.45 * p).toFixed(2)}) translate(-158 -192)">${leaf(158, 112, -34, "#4F7F5E")}${leaf(158, 106, -12, "#3C6B4E")}${leaf(158, 106, 12, "#5C9069")}${leaf(158, 112, 34, "#4F7F5E")}<path d="M158 170V130" stroke="#3C6B4E" stroke-width="3"/><path d="M140 158H176L171 192H145Z" fill="${eve ? "#E9A48E" : "#C96F4A"}"/></g>
-      ${p >= 0.4 ? `<g fill="${eve ? "#F3DDE6" : "#fff"}"><circle cx="232" cy="120" r="12"/><circle cx="250" cy="113" r="16"/><circle cx="272" cy="117" r="13"/><circle cx="291" cy="111" r="17"/><circle cx="314" cy="118" r="12"/><circle cx="262" cy="92" r="4"/><circle cx="302" cy="84" r="5"/></g>` : ""}
-      <path d="M196 128H380q-3 60-44 63H240q-41-3-44-63Z" fill="${eve ? "#E9D3DD" : "#FFFDFC"}"/><path d="M196 128H380l-1 11H197Z" fill="${eve ? "#D5B8C6" : "#EFDDDD"}"/><rect x="188" y="120" width="200" height="11" rx="5.5" fill="${eve ? "#F6E6ED" : "#fff"}"/><path d="M398 192V88q0-13-13-13t-13 13v8" fill="none" stroke="${metal}" stroke-width="5" stroke-linecap="round"/>
-      </g><g class="ldr"><path d="M424 192L432 62M462 192L454 62M430 92H456M428 126H459M426 160H461" stroke="${eve ? "#C99A7C" : "#A9734B"}" stroke-width="4.5" stroke-linecap="round"/><rect x="431" y="90" width="25" height="46" rx="3" fill="${g[0]}"/><rect x="434" y="124" width="21" height="36" rx="3" fill="${eve ? "#7FB0AB" : "#F3C6D0"}"/></g>
-      ${tiles}<rect x="630" y="102" width="59" height="29" rx="2" fill="${eve ? "#2F1B35" : "#5A2A3E"}"/><rect x="638" y="112" width="8" height="17" rx="2" fill="#F4E6C8"/><rect x="650" y="108" width="8" height="21" rx="2" fill="#7FB0AB"/><rect x="662" y="115" width="12" height="14" rx="2" fill="#EFA9B8"/>
-      <path d="M596 12V34" stroke="${metal}" stroke-width="4"/><rect x="566" y="33" width="60" height="6" rx="3" fill="${metal}"/>${p >= 1 ? `<path d="M574 48V186M585 56V186M596 48V186M607 56V186M618 48V186" stroke="${eve ? "#CFE6F2" : "#5B9DB8"}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="9 11"/>` : ""}
-      <path d="M484 12H556V196H484Z" fill="#fff" opacity=".2"/><path d="M484 8V196M556 8V196" stroke="${metal}" stroke-width="3.5"/><rect x="500" y="203" width="206" height="6" rx="3" fill="${metal}"/><path d="M506 206H700" stroke="#C6CDD0" stroke-width="1.5" stroke-dasharray="7 5"/></svg>`;
-  }
-
   /* ---------- wspólne elementy ---------- */
   const open = (x) => (x.route ? `data-route="${esc(x.route)}"` : `data-act="${x.kind === "team" ? "tm-edit" : "tk-open"}" data-id="${x.id}"`);
   const flags = (x) => `${x.priority === "A+" ? ' <i class="zflag" title="Priorytet A+: strategiczne">A+</i>' : ""}${x.hard ? ' <i class="zflag hard" title="Nieprzekładalne bez zgody">!</i>' : ""}`;
@@ -45,6 +20,9 @@
     return ul(rows.slice(0, max)) + (rows.length > max ? `<details class="zmore" data-more="${key}"${st().more[key] ? " open" : ""}><summary>Pokaż pozostałe (${rows.length - max})</summary>${ul(rows.slice(max))}</details>` : ""); };
   const none = (t) => `<p class="zempty">${t}</p>`;
   const pic = (assetId, cls) => { const a = R().get("assets", assetId); return a && ["image", "video"].includes(a.type) ? U.thumb(a, cls) : ""; };
+  /* Znaki platform przy publikacji. Ten sam post na kilku platformach to jeden wiersz z kilkoma znakami. Nazwy kanałów są w tekście obok. */
+  const signs = (plats) => (plats || []).map(U.platBadge).join("");
+  const mark = (plats, img = "") => `<span class="zim${img ? " has" : (plats || []).length > 1 ? " many" : ""}">${img}${signs(plats)}</span>`;
   const ini = (name) => name.split(/\s+/).map((w) => w.charAt(0)).join("").slice(0, 2).toUpperCase();
   const ring = (name, load, cap) => `<span class="zav${load > cap ? " over" : ""}" style="--p:${Math.min(100, Math.round((load / cap) * 100))}" aria-hidden="true"><i>${esc(ini(name))}</i></span>`;
   /* Szybki zapis. Treść zostaje w stanie widoku, żeby przerysowanie jej nie skasowało. Rodzaj wybiera użytkowniczka, nic nie jest sortowane samo. */
@@ -71,11 +49,12 @@
   /* ---------- Mój dzień ---------- */
   function hero(A, done) {
     const t = D.today(); const hour = Number(D.nowTime().slice(0, 2)); const evening = hour >= 18 || hour < 5; const left = A.late.length + A.today.length; const total = left + done;
-    const dn = D.DOW_FULL[D.dow(t)]; const all = total > 0 && !left; const p = total ? done / total : 0;
+    const dn = D.DOW_FULL[D.dow(t)]; const all = total > 0 && !left;
     const second = all ? "na dziś wszystko" : evening && done ? "tyle dziś zrobione" : `oto ${dn.endsWith("a") ? "Twoja" : "Twój"} ${dn}`;
     const off = !!R().settings().sceneOff; const eve = evening || isDark();
-    const sum = total ? `<b>${done} z ${total}</b> ${U.plural(total, "sprawy", "spraw", "spraw")} na dziś za Tobą${A.late.length ? `, <b class="late">${A.late.length} po terminie</b>` : ""}` : "Nic nie jest zaplanowane na dziś";
-    return `<section class="zhero${eve ? " eve" : ""}${off ? " off" : ""}${second.length > 18 ? " wide" : ""}"><div class="tx"><h1>${evening ? "Dobry wieczór" : "Dzień dobry"}, <span>${second}</span></h1><p>${sum}<br>${D.fmtFull(t)}</p></div>${off ? "" : scene(p, eve)}<button class="zfold" data-act="day-scene" aria-pressed="${off}">${off ? "Pokaż grafikę" : "Zwiń"}</button></section>`;
+    const sum = total ? `${done} z ${total} ${U.plural(total, "sprawy", "spraw", "spraw")} za Tobą${A.late.length ? `, ${A.late.length} po terminie` : ""}` : "Na dziś nic nie zaplanowano";
+    /* „Światło na ścianie”: grafika (img/baner-*.svg) jest tłem z CSS, klasa eve wybiera wersję ciemną (po 18 i w trybie ciemnym) */
+    return `<section class="zhero${eve ? " eve" : ""}${off ? " off" : ""}"><div class="tx"><h1>${evening ? "Dobry wieczór" : "Dzień dobry"}, <span>${second}</span></h1><p>${sum}</p></div><button class="zfold" data-act="day-scene" aria-pressed="${off}">${off ? "Pokaż grafikę" : "Zwiń"}</button></section>`;
   }
   CT.actions["day-scene"] = () => R().setSettings({ sceneOff: !R().settings().sceneOff });
   function tasksPanel(A, closed) {
@@ -89,10 +68,10 @@
   function socialPanel(A, closed) {
     const t = D.today(); const all = [...A.late, ...A.today, ...A.week].filter((x) => x.kind !== "task"); const lead = all.find((x) => x.kind === "post" && x.date >= t) || all.find((x) => x.kind === "post");
     const when = (d) => (d === t ? "Dziś" : d === D.addDays(t, 1) ? "Jutro" : D.fmtDay(d)); const img = (x, cls) => { const v = x.kind === "post" ? R().get("versions", x.id) : null; return v ? pic((v.assetIds || [])[0], cls) : ""; };
-    const lv = lead && R().get("versions", lead.id); const pubNow = lead && lead.ok && lead.date <= t && R().role() !== "przelozony";
-    const big = lead ? `<article class="znx">${img(lead, "") || `<div class="znoimg">${lv && lv.gfxReady ? U.GFX_OUT : "Jeszcze bez grafiki"}</div>`}<div class="c"><span><b>${esc(lead.title)}</b><small${lead.date < t ? ' class="late"' : ""}>${when(lead.date)} · ${esc(lead.sub)}</small></span>${pubNow ? `<button class="zb" data-act="ver-publish" data-id="${lead.id}">Potwierdź publikację</button>` : `<button class="zb" data-route="${esc(lead.route)}">Otwórz post</button>`}</div></article>` : "";
-    const rows = all.filter((x) => x !== lead).map((x) => row(x, `<span class="zim">${img(x, "") || (x.kind === "newsletter" ? "NL" : "")}</span>`, `${when(x.date)} · ${x.sub}`, "", x.date < t));
-    const dn = [...closed.posts.map((v) => row({ route: `post/${v.postId}?v=${v.id}`, title: R().postTitle(v), done: true }, `<span class="zim">${pic((v.assetIds || [])[0], "")}</span>`, "Opublikowane dziś")), ...closed.newsletters.map((n) => row({ route: `newsletter/plan?nl=${n.id}`, title: n.title, done: true }, '<span class="zim">NL</span>', "Wysłane dziś"))];
+    const pubNow = lead && lead.ok && lead.date <= t && R().role() !== "przelozony";
+    const big = lead ? `<article class="znx">${img(lead, "")}<div class="c">${mark(lead.plats)}<span><b>${esc(lead.title)}</b><small${lead.date < t ? ' class="late"' : ""}>${when(lead.date)} · ${esc(lead.sub)}</small></span>${pubNow ? `<button class="zb" data-act="ver-publish" data-id="${lead.id}">Potwierdź publikację</button>` : `<button class="zb" data-route="${esc(lead.route)}">Otwórz post</button>`}</div></article>` : "";
+    const rows = all.filter((x) => x !== lead).map((x) => row(x, mark(x.plats, img(x, "")), `${when(x.date)} · ${x.sub}`, "", x.date < t));
+    const dn = [...closed.posts.map((v) => row({ route: `post/${v.postId}?v=${v.id}`, title: R().postTitle(v), done: true }, mark([(R().get("channels", v.channelId) || {}).platform].filter(Boolean), pic((v.assetIds || [])[0], "")), "Opublikowane dziś")), ...closed.newsletters.map((n) => row({ route: `newsletter/plan?nl=${n.id}`, title: n.title, done: true }, mark(["newsletter"]), "Wysłane dziś"))];
     return `<section class="zp s"><div class="zh"><h2>Social media</h2><a href="#/studio/harmonogram">${all.length ? `${all.length} do ${D.fmtDay(D.addDays(t, 7))}` : "Harmonogram"}</a></div>${big}${rows.length + dn.length ? `<div class="zin">${list("social", [...rows, ...dn], lead ? 3 : 6)}</div>` : ""}${all.length + dn.length ? "" : `<div class="zin">${none("Brak publikacji w najbliższych 7 dniach.")}<button class="zb" data-act="quick-post">Dodaj post</button></div>`}</section>`;
   }
   function teamPanel(A) {
@@ -102,7 +81,7 @@
       ${A.load.length ? `<div class="zppl">${A.load.map((m) => `<div>${ring(m.name, m.h, m.cap)}<span><b>${esc(m.name)}</b><small class="${m.h > m.cap ? "late" : ""}">${h(m.h)} z ${h(m.cap)} h</small></span></div>`).join("")}</div>` : ""}
       <div class="zin">${rows.length ? list("team", rows, 4) : none(A.load.length ? "Nic nie czeka na Twoją decyzję." : "Dodaj osoby w zakładce Team, a zobaczysz tu ich obciążenie i sprawy do decyzji.")}</div></section>`;
   }
-  const chip = (x, k) => `<button class="zit ${k}${x.done ? " done" : ""}" ${open({ ...x, kind: k === "g" ? "team" : "task" })} title="${esc(x.title)}">${x.assetId ? pic(x.assetId, "") : ""}<span>${esc(cutT(x.label || x.title, 44))}</span></button>`;
+  const chip = (x, k) => `<button class="zit ${k}${x.done ? " done" : ""}" ${open({ ...x, kind: k === "g" ? "team" : "task" })} title="${esc([x.title, (x.where || []).join(", ")].filter(Boolean).join(" · "))}"${(x.where || []).length ? ` aria-label="${esc(`${x.label || x.title}, ${x.where.join(", ")}${x.done ? ", zamknięte" : ""}`)}"` : ""}>${(x.plats || []).length ? `<i class="zpfs">${signs(x.plats)}</i>` : ""}${x.assetId ? pic(x.assetId, "") : ""}<span>${esc(cutT(x.label || x.title, 44))}</span></button>`;
   function weekTiles() {
     const t = D.today(); const a = D.addDays(D.weekStart(t), 7 * st().week); const L = RL().weekLanes(a); const on = (l, d) => l.filter((x) => x.from <= d && x.to >= d);
     const day = (i) => { const d = D.addDays(a, i); const items = [...on(L.posts, d).map((x) => chip({ ...x, label: `${x.time ? x.time + " " : ""}${x.title}` }, "s")), ...on(L.mine, d).map((x) => chip({ ...x, label: `${x.due === d ? "Termin: " : ""}${x.title}` }, "t")), ...L.people.flatMap((m) => on(m.bars, d).map((x) => chip({ ...x, label: `${m.name}: ${x.title}` }, "g")))];
