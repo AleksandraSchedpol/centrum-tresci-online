@@ -1550,3 +1550,17 @@ button.tkpill { border: 0; cursor: pointer; font-family: var(--sans); }
   .ckh { flex-wrap: wrap; } .ckh > .btn { order: 3; } #tkc .btn { min-height: 44px; } #tkc .stb { min-height: 40px; } .tkbhw .acct > .btn { min-height: 44px; min-width: 44px; } #tkc .tkcs { padding: 14px; } #tkc .tkadd input, .tkcs .cked1 > input[type=text], .tkcs .tkpl input { min-height: 44px; }
   .tkle { grid-template-columns: auto 1fr; } .tkle > div { grid-column: 1 / -1; } .tkshl { flex-wrap: wrap; } .tkshl .tksh { flex: 1 1 100%; } .cklate .grow, .ckask .grow { flex-basis: 100%; } .toast:popover-open { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Import z LinkedIn: podgląd i łączenie z postami */
+.li-top { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 8px 0 10px; }
+.li-new { display: flex; gap: 8px; align-items: center; padding-top: 18px; }
+.li-list { max-height: 340px; overflow: auto; }
+.li-list td { vertical-align: top; }
+.li-list .nw { white-space: nowrap; }
+.li-pick { width: 250px; } .li-pick select { width: 100%; min-width: 0; } .li-pick small { display: block; }
+@media (max-width: 700px) {
+  .li-new { padding-top: 0; } .li-list thead { display: none; } .li-list table, .li-list tbody { display: block; }
+  .li-list tr { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .li-list td { border: 0; padding: 0; } .li-list .li-pick { width: auto; grid-column: 1 / -1; padding: 4px 0; } .li-list td:last-child { grid-column: 1 / -1; }
+  .li-list td:last-child::before { content: "Wyśw. / inter. / klik.: "; color: var(--muted); }
+}

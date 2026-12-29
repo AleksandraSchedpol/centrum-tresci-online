@@ -80,11 +80,13 @@
     /* Najlepszy post ostatnich 30 dni (z Analityki) i mix filarów. */
     const from30 = D.addDays(t, -29);
     const recs = R().list("versions", (v) => inF(v) && v.status === "opublikowany" && v.date >= from30 && v.date <= t)
-      .map((v) => ({ v, r: R().list("analytics", (a) => a.versionId === v.id)[0] })).filter((x) => x.r && Number(x.r.reach) > 0).map((x) => ({ ...x, er: RL().engagement(x.r) })).sort((a, b) => b.er - a.er);
-    const avgReach = recs.length ? recs.reduce((s, x) => s + Number(x.r.reach), 0) / recs.length : 0;
+      .map((v) => ({ v, r: R().list("analytics", (a) => a.versionId === v.id)[0] })).filter((x) => RL().erBase(x.r)).map((x) => ({ ...x, er: RL().engagement(x.r), base: RL().erBase(x.r) }))
+      /* Nie mieszamy podstaw: posty bez zasięgu (LinkedIn) wchodzą do porównania tylko wtedy, gdy nie ma innych. */
+      .filter((x, i, all) => !x.base.byViews || all.every((y) => y.base.byViews)).sort((a, b) => b.er - a.er);
+    const avgReach = recs.length ? recs.reduce((s, x) => s + x.base.n, 0) / recs.length : 0;
     const best = recs[0];
     const bestCard = CT.config.hideAnalytics ? "" : `<section class="card"><div class="cardhead"><h2>Najlepszy post (30 dni)</h2></div>${best ? (() => { const a = R().get("assets", (best.v.assetIds || [])[0]);
-      return `<button class="bestpost" data-route="post/${best.v.postId}?v=${best.v.id}"><span class="bp-th">${a ? U.thumb(a) : esc((R().postTitle(best.v) || "?").charAt(0).toUpperCase())}</span><span class="bp-tx"><b>${esc(R().postTitle(best.v))}</b><small>${esc(R().chName(best.v.channelId))}, ${D.fmtDay(best.v.date)}</small><span class="bp-n"><i>${U.pct(best.er)}</i> zaangażowania, zasięg ${U.num(best.r.reach)}</span>${Number(best.r.reach) < avgReach * 0.5 ? `<small class="warntext">Mały zasięg: wynik może być przypadkowy.</small>` : ""}</span></button>
+      return `<button class="bestpost" data-route="post/${best.v.postId}?v=${best.v.id}"><span class="bp-th">${a ? U.thumb(a) : esc((R().postTitle(best.v) || "?").charAt(0).toUpperCase())}</span><span class="bp-tx"><b>${esc(R().postTitle(best.v))}</b><small>${esc(R().chName(best.v.channelId))}, ${D.fmtDay(best.v.date)}</small><span class="bp-n"><i>${U.pct(best.er)}</i> zaangażowania, ${best.base.byViews ? "wyświetlenia" : "zasięg"} ${U.num(best.base.n)}</span>${best.base.n < avgReach * 0.5 ? `<small class="warntext">Mało odbiorców: wynik może być przypadkowy.</small>` : ""}</span></button>
         <p class="small"><a href="#/performance/analityka">Zobacz Analitykę i objaśnienia →</a></p>`; })()
       : `<p class="muted small">Wpisz wyniki opublikowanych postów w Analityce, a tu pojawi się najlepszy z nich.</p><p class="small"><a href="#/performance/analityka">Przejdź do Analityki →</a></p>`}</section>`;
     const planned30 = R().list("versions", (v) => inF(v) && v.status !== "anulowany" && v.date >= from30 && v.date <= t);

@@ -231,7 +231,7 @@
     ["Wyświetlenia", "Ile razy post się wyświetlił. Jedna osoba mogła zobaczyć go kilka razy, więc ta liczba jest równa zasięgowi albo większa."],
     ["Reakcje, komentarze, udostępnienia", "Co zrobili ludzie. Reakcja to polubienie lub inna reakcja, komentarz to odpowiedź pod postem, udostępnienie to przekazanie go dalej. Komentarze i udostępnienia świadczą o większym zainteresowaniu niż sama reakcja."],
     ["Kliknięcia", "Wszystkie kliknięcia w post: w link, zdjęcie albo „Zobacz więcej”. To znak zainteresowania, ale nie to samo co wejścia na stronę."],
-    ["Zaangażowanie (ER)", "Z każdych 100 osób, które zobaczyły post, tyle zareagowało, skomentowało, udostępniło lub zapisało go. Wzór: (reakcje + komentarze + udostępnienia + zapisania) ÷ zasięg."],
+    ["Zaangażowanie (ER)", "Z każdych 100 osób, które zobaczyły post, tyle zareagowało, skomentowało, udostępniło lub zapisało go. Wzór: (reakcje + komentarze + udostępnienia + zapisania) ÷ zasięg. LinkedIn nie podaje zasięgu posta, więc tam dzielimy przez wyświetlenia. Taki wynik jest z natury niższy, dlatego nie porównuj go wprost z Facebookiem i Instagramem."],
     ["Powtórzenia", "Wyświetlenia ÷ zasięg. Pokazuje, ile razy średnio ta sama osoba widziała post."],
   ];
   const READ_TIPS = [
@@ -252,36 +252,43 @@
     const pm = D.addMonths(sel, -1);
     return { from: D.monthStart(sel), to: D.monthEnd(sel), label: D.monthLabel(sel), prevFrom: D.monthStart(pm), prevTo: D.monthEnd(pm), prevLabel: D.monthLabel(pm), month: sel };
   }
-  /* Publikacje z wpisanymi wynikami (zasięg > 0) w zakresie dat. */
+  /* Publikacje z wpisanymi wynikami w zakresie dat. Posty bez zasięgu (LinkedIn) mają ER liczone z wyświetleń (byViews).
+     Łączny ER i zasięg liczymy z postów z zasięgiem (main); z wyświetleń tylko wtedy, gdy w okresie nie ma żadnego posta z zasięgiem. */
   function anData(from, to) {
     const items = R().list("versions", (v) => RL().inFilter(v) && v.status === "opublikowany" && v.date >= from && v.date <= to)
-      .map((v) => ({ v, r: recOf(v) })).filter((x) => x.r && num(x.r.reach) > 0)
-      .map((x) => ({ ...x, inter: interOf(x.r), er: interOf(x.r) / num(x.r.reach) }));
+      .map((v) => ({ v, r: recOf(v) })).map((x) => ({ ...x, base: RL().erBase(x.r) })).filter((x) => x.base)
+      .map((x) => ({ ...x, byViews: x.base.byViews, n: x.base.n, inter: interOf(x.r), er: interOf(x.r) / x.base.n }));
+    const main = items.filter((x) => !x.byViews); const views = items.filter((x) => x.byViews);
     const sum = (k) => items.reduce((s, x) => s + num(x.r[k]), 0);
     const reach = sum("reach"); const inter = items.reduce((s, x) => s + x.inter, 0);
-    return { items, reach, impressions: sum("impressions"), inter, clicks: sum("clicks"), reactions: sum("reactions"), comments: sum("comments"), shares: sum("shares"), saves: sum("saves"), er: reach ? inter / reach : null };
+    return { items, main, views, erMain: erOf(main), erViews: erOf(views), reach, impressions: sum("impressions"), inter, clicks: sum("clicks"), reactions: sum("reactions"), comments: sum("comments"), shares: sum("shares"), saves: sum("saves"), er: erOf(main.length ? main : views) };
   }
   const groupBy = (items, keyFn) => { const m = new Map(); items.forEach((x) => { const k = keyFn(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return [...m.entries()]; };
-  const avgReach = (xs) => xs.reduce((s, x) => s + num(x.r.reach), 0) / (xs.length || 1);
-  const erOf = (xs) => { const r = xs.reduce((s, x) => s + num(x.r.reach), 0); return r ? xs.reduce((s, x) => s + x.inter, 0) / r : null; };
+  /* xs musi mieć jedną podstawę: sam zasięg albo same wyświetlenia (patrz oneBase). */
+  const avgBase = (xs) => xs.reduce((s, x) => s + x.n, 0) / (xs.length || 1);
+  function erOf(xs) { const n = xs.reduce((s, x) => s + x.n, 0); return n ? xs.reduce((s, x) => s + x.inter, 0) / n : null; }
+  const oneBase = (xs) => { const m = xs.filter((x) => !x.byViews); return m.length ? m : xs; };
+  const baseWord = (xs) => (xs.length && xs[0].byViews ? "średnio wyświetleń" : "średni zasięg");
   const fmtLabel = (f) => (f === "Reels" ? "Reels (filmy)" : f === "Post" ? "Posty ze zdjęciem" : f);
 
   function insightsFor(d) {
     const out = []; const items = d.items; if (!items.length) return out;
     const title = (x) => `„${R().postTitle(x.v)}” (${R().chName(x.v.channelId)})`;
-    const byEr = items.slice().sort((a, b) => b.er - a.er); const best = byEr[0];
-    if (items.length > 1 && d.er) {
-      const tiny = num(best.r.reach) < (d.reach / items.length) * 0.5;
-      out.push(`Najwyższe zaangażowanie ma ${title(best)}: ${fmtPct(best.er)}, przy średniej ${fmtPct(d.er)} dla wszystkich postów. Czyli z 100 osób, które je zobaczyły, ${U.num(Math.round(best.er * 100))} wchodziło w interakcję.${tiny ? ` Uwaga: ten post dotarł tylko do ${U.num(best.r.reach)} osób, więc przy tak małej grupie wynik łatwo o przypadek.` : ""}`);
+    const cmp = oneBase(items); const bv = cmp[0].byViews; const mixed = d.main.length && d.views.length;
+    const byEr = cmp.slice().sort((a, b) => b.er - a.er); const best = byEr[0];
+    if (cmp.length > 1 && d.er) {
+      const tiny = best.n < avgBase(cmp) * 0.5;
+      out.push(`Najwyższe zaangażowanie ma ${title(best)}: ${fmtPct(best.er)}, przy średniej ${fmtPct(d.er)} dla ${mixed ? "postów z podanym zasięgiem" : "wszystkich postów"}. Czyli ${bv ? "na 100 wyświetleń przypadało" : "z 100 osób, które je zobaczyły,"} ${U.num(Math.round(best.er * 100))} ${bv ? "interakcji" : "wchodziło w interakcję"}.${tiny ? ` Uwaga: ten post ${bv ? `miał tylko ${U.num(best.n)} wyświetleń` : `dotarł tylko do ${U.num(best.n)} osób`}, więc przy tak małej grupie wynik łatwo o przypadek.` : ""}`);
     }
-    const byReach = items.slice().sort((a, b) => num(b.r.reach) - num(a.r.reach)); const top = byReach[0];
-    out.push(`Największy zasięg ma ${title(top)}: dotarł do ${U.num(top.r.reach)} osób (średnio na post: ${U.num(Math.round(d.reach / items.length))}).`);
+    const top = cmp.slice().sort((a, b) => b.n - a.n)[0];
+    out.push(`${bv ? "Najwięcej wyświetleń" : "Największy zasięg"} ma ${title(top)}: ${bv ? U.num(top.n) : `dotarł do ${U.num(top.n)} osób`} (średnio na post: ${U.num(Math.round(avgBase(cmp)))}).`);
+    if (mixed) out.push(`${d.views.length} ${U.plural(d.views.length, "post nie ma", "posty nie mają", "postów nie ma")} podanego zasięgu (LinkedIn podaje tylko wyświetlenia). Własna średnia: ${fmtPct(d.erViews)} zaangażowania liczonego z wyświetleń.`);
     const byClick = items.slice().sort((a, b) => num(b.r.clicks) - num(a.r.clicks))[0];
     if (num(byClick.r.clicks) > 0) out.push(`Najwięcej kliknięć zebrał ${title(byClick)}: ${U.num(byClick.r.clicks)}. To znak, że treść chciano zobaczyć dokładniej.`);
     const chans = groupBy(items, (x) => x.v.channelId);
-    if (chans.length > 1) out.push(`Kanały: ${chans.map(([id, xs]) => `${R().chName(id)}, średni zasięg ${U.num(Math.round(avgReach(xs)))}, zaangażowanie ${fmtPct(erOf(xs))}`).join("; ")}. Strony są różnej wielkości, dlatego uczciwie porównuje się zaangażowanie.`);
-    const fmts = groupBy(items, (x) => x.v.format);
-    if (fmts.length > 1) out.push(`Formaty: ${fmts.map(([f, xs]) => `${fmtLabel(f)}: ${xs.length} ${U.plural(xs.length, "post", "posty", "postów")}, średni zasięg ${U.num(Math.round(avgReach(xs)))}, zaangażowanie ${fmtPct(erOf(xs))}`).join("; ")}.`);
+    if (chans.length > 1) out.push(`Kanały: ${chans.map(([id, all]) => { const xs = oneBase(all); return `${R().chName(id)}, ${baseWord(xs)} ${U.num(Math.round(avgBase(xs)))}, zaangażowanie ${fmtPct(erOf(xs))}${xs[0].byViews ? " (z wyświetleń)" : ""}`; }).join("; ")}. ${mixed ? "Zaangażowania z LinkedIn nie porównuj wprost z pozostałymi: jest liczone z wyświetleń." : "Strony są różnej wielkości, dlatego uczciwie porównuje się zaangażowanie."}`);
+    const fmts = groupBy(cmp, (x) => x.v.format);
+    if (fmts.length > 1) out.push(`Formaty: ${fmts.map(([f, xs]) => `${fmtLabel(f)}: ${xs.length} ${U.plural(xs.length, "post", "posty", "postów")}, ${baseWord(xs)} ${U.num(Math.round(avgBase(xs)))}, zaangażowanie ${fmtPct(erOf(xs))}`).join("; ")}.`);
     if (d.inter > 0) {
       const share = (n) => U.pct(n / d.inter);
       out.push(`Z ${U.num(d.inter)} interakcji ${share(d.reactions)} to reakcje, ${share(d.shares)} to udostępnienia, a komentarzy jest ${U.num(d.comments)}.${d.comments / d.inter < 0.05 ? " Komentarze to najrzadsza forma kontaktu: pytanie do odbiorców na końcu posta może to zmienić." : ""}`);
@@ -304,7 +311,7 @@
     const pubAll = R().list("versions", (v) => RL().inFilter(v) && v.status === "opublikowany" && v.date >= rg.from && v.date <= rg.to).sort((a, b) => a.date.localeCompare(b.date));
     const planned = R().list("versions", (v) => RL().inFilter(v) && v.status !== "anulowany" && v.date >= rg.from && v.date <= rg.to);
     const chs = R().list("channels", (c) => c.active !== false && (!RL().channelFilter() || c.id === RL().channelFilter()));
-    const src = cur.items.map((x) => x.r.source).find(Boolean);
+    const src = [...new Set(cur.items.map((x) => x.r.source).filter(Boolean))].join(", ");
     const helpBtn = R().settings().hideAnHelp ? `<button class="btn ghost" data-act="anhelp-show">Jak czytać ten ekran</button>` : "";
     const help = R().settings().hideAnHelp ? "" : `<section class="card explain"><div class="cardhead"><h2>Jak czytać ten ekran</h2><button class="btn small ghost" data-act="anhelp-hide">Ukryj</button></div>
       <div class="explain-g"><div><h3>Co oznaczają liczby</h3><dl>${GLOSS.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join("")}</dl></div>
@@ -312,35 +319,35 @@
 
     let body;
     if (!cur.items.length) {
-      body = `<div class="emptybox"><p>Brak wyników dla opublikowanych postów w okresie: ${esc(rg.label)}.</p><p class="small">Wyniki wpisz poniżej w sekcji „Wpisz lub popraw wyniki” (np. z Meta Business Suite). Wykresy pojawią się od razu.</p></div>`;
+      body = `<div class="emptybox"><p>Brak wyników dla opublikowanych postów w okresie: ${esc(rg.label)}.</p><p class="small">Wyniki wpisz poniżej w sekcji „Wpisz lub popraw wyniki” albo wczytaj z pliku: Ustawienia > Dane i kopia. Wykresy pojawią się od razu.</p></div>`;
     } else {
       const items = cur.items;
       const maxImp = Math.max(...items.map((x) => num(x.r.impressions) || num(x.r.reach)), 1);
-      const reachRows = items.slice().sort((a, b) => num(b.r.reach) - num(a.r.reach)).map((x) => barRow(R().postTitle(x.v), `${R().chName(x.v.channelId)}, ${D.fmtDay(x.v.date)}`,
+      const reachRows = items.slice().sort((a, b) => b.n - a.n).map((x) => barRow(R().postTitle(x.v), `${R().chName(x.v.channelId)}, ${D.fmtDay(x.v.date)}`,
         `<div class="abar-f imp" style="width:${(num(x.r.impressions || x.r.reach) / maxImp) * 100}%"></div><div class="abar-f reach" style="width:${(num(x.r.reach) / maxImp) * 100}%"></div>`,
-        `<b>${U.num(x.r.reach)}</b><small>${U.num(x.r.impressions)} wyśw.</small>`)).join("");
-      const maxEr = Math.max(...items.map((x) => x.er), 0.0001); const avgPos = cur.er != null ? (cur.er / maxEr) * 100 : null;
-      const erRows = items.slice().sort((a, b) => b.er - a.er).map((x) => barRow(R().postTitle(x.v), `${R().chName(x.v.channelId)}, ${D.fmtDay(x.v.date)}`,
-        `<div class="abar-f er${cur.er != null && x.er >= cur.er ? " above" : ""}" style="width:${(x.er / maxEr) * 100}%"></div>${avgPos != null ? `<i class="abar-avg" style="left:${Math.min(avgPos, 100)}%" title="Średnia: ${fmtPct(cur.er)}"></i>` : ""}`,
+        x.byViews ? `<b>${U.num(x.n)}</b><small>wyświetleń</small>` : `<b>${U.num(x.r.reach)}</b><small>${U.num(x.r.impressions)} wyśw.</small>`)).join("");
+      const maxEr = Math.max(...items.map((x) => x.er), 0.0001); const avgFor = (x) => (x.byViews ? cur.erViews : cur.erMain); const mixed = cur.main.length && cur.views.length;
+      const erRows = items.slice().sort((a, b) => b.er - a.er).map((x) => barRow(R().postTitle(x.v), `${R().chName(x.v.channelId)}, ${D.fmtDay(x.v.date)}${x.byViews ? " (z wyświetleń)" : ""}`,
+        `<div class="abar-f er${avgFor(x) != null && x.er >= avgFor(x) ? " above" : ""}" style="width:${(x.er / maxEr) * 100}%"></div>${avgFor(x) != null ? `<i class="abar-avg" style="left:${Math.min((avgFor(x) / maxEr) * 100, 100)}%" title="Średnia: ${fmtPct(avgFor(x))}"></i>` : ""}`,
         `<b>${fmtPct(x.er)}</b><small>${U.num(x.inter)} interakcji</small>`)).join("");
       const chanCards = groupBy(items, (x) => x.v.channelId).map(([id, xs]) => { const c = R().get("channels", id); return `<div class="achan" style="--c:${(c && c.color) || "var(--wine)"}"><div class="achan-h">${U.chTag(c)}<span class="muted small">${xs.length} ${U.plural(xs.length, "post", "posty", "postów")}</span></div>
-        <div class="achan-n"><div><b>${U.num(Math.round(avgReach(xs)))}</b><span>średni zasięg</span></div><div><b>${fmtPct(erOf(xs))}</b><span>zaangażowanie</span></div><div><b>${U.num(xs.reduce((s, x) => s + num(x.r.clicks), 0))}</b><span>kliknięcia</span></div></div></div>`; }).join("");
+        <div class="achan-n"><div><b>${U.num(Math.round(avgBase(oneBase(xs))))}</b><span>${baseWord(oneBase(xs))}</span></div><div><b>${fmtPct(erOf(oneBase(xs)))}</b><span>${oneBase(xs)[0].byViews ? "zaangażowanie z wyświetleń" : "zaangażowanie"}</span></div><div><b>${U.num(xs.reduce((s, x) => s + num(x.r.clicks), 0))}</b><span>kliknięcia</span></div></div></div>`; }).join("");
       const segs = [["Reakcje", cur.reactions, "var(--wine)"], ["Komentarze", cur.comments, "var(--warn)"], ["Udostępnienia", cur.shares, "var(--ok)"], ["Zapisania", cur.saves, "var(--mauve)"]].filter(([, n]) => n > 0);
       const segTotal = segs.reduce((s, [, n]) => s + n, 0) || 1;
       const struct = segs.length ? `<div class="astack" role="img" aria-label="Struktura interakcji">${segs.map(([l, n, c]) => `<span style="width:${(n / segTotal) * 100}%;background:${c}" title="${l}: ${n}"></span>`).join("")}</div>
         <ul class="alegend">${segs.map(([l, n, c]) => `<li><i style="background:${c}"></i>${l}: <b>${U.num(n)}</b> (${U.pct(n / segTotal)})</li>`).join("")}</ul>` : `<p class="muted small">Brak interakcji do pokazania.</p>`;
       const ins = insightsFor(cur);
       body = `<div class="akpis">
-          <div class="akpi"><b>${U.num(cur.reach)}</b><span>Łączny zasięg</span><p>Suma osób z poszczególnych postów. Ta sama osoba mogła zobaczyć kilka postów.</p><small>${esc(delta(cur.reach, prev.reach, rg.prevLabel, hasPrev))}</small></div>
-          <div class="akpi"><b>${U.num(cur.impressions)}</b><span>Wyświetlenia</span><p>Ile razy łącznie wyświetlono posty. Średnio ${cur.reach ? (cur.impressions / cur.reach).toFixed(1).replace(".", ",") : "brak"} razy na osobę.</p><small>${esc(delta(cur.impressions, prev.impressions, rg.prevLabel, hasPrev))}</small></div>
+          <div class="akpi"><b>${cur.main.length ? U.num(cur.reach) : "brak"}</b><span>Łączny zasięg</span><p>${cur.main.length ? `Suma osób z poszczególnych postów. Ta sama osoba mogła zobaczyć kilka postów.${mixed ? ` Bez postów z LinkedIn (${cur.views.length}).` : ""}` : "LinkedIn nie podaje zasięgu pojedynczego posta, tylko wyświetlenia."}</p><small>${esc(delta(cur.reach, prev.reach, rg.prevLabel, hasPrev))}</small></div>
+          <div class="akpi"><b>${U.num(cur.impressions)}</b><span>Wyświetlenia</span><p>Ile razy łącznie wyświetlono posty.${cur.reach ? ` Średnio ${(cur.main.reduce((s, x) => s + num(x.r.impressions), 0) / cur.reach).toFixed(1).replace(".", ",")} razy na osobę${mixed ? " (posty z zasięgiem)" : ""}.` : ""}</p><small>${esc(delta(cur.impressions, prev.impressions, rg.prevLabel, hasPrev))}</small></div>
           <div class="akpi"><b>${U.num(cur.inter)}</b><span>Interakcje</span><p>Reakcje, komentarze, udostępnienia i zapisania razem. Kliknięcia: ${U.num(cur.clicks)}.</p><small>${esc(delta(cur.inter, prev.inter, rg.prevLabel, hasPrev))}</small></div>
-          <div class="akpi accent"><b>${fmtPct(cur.er)}</b><span>Zaangażowanie (ER)</span><p>Z 100 osób, które zobaczyły posty, tyle wchodziło w interakcję. Liczone z sumy, nie ze średniej z postów.</p><small>${esc(delta(cur.er, prev.er, rg.prevLabel, hasPrev && prev.er != null, (d) => (Math.abs(d) * 100).toFixed(1).replace(".", ",") + " p.p."))}</small></div>
+          <div class="akpi accent"><b>${fmtPct(cur.er)}</b><span>Zaangażowanie (ER)</span><p>${cur.main.length ? "Z 100 osób, które zobaczyły posty, tyle wchodziło w interakcję." : "Tyle interakcji przypadało na 100 wyświetleń."} Liczone z sumy, nie ze średniej z postów.${mixed ? ` LinkedIn osobno: ${fmtPct(cur.erViews)} z wyświetleń.` : ""}</p><small>${esc(delta(cur.er, prev.er, rg.prevLabel, hasPrev && prev.er != null && !!cur.main.length === !!prev.main.length, (d) => (Math.abs(d) * 100).toFixed(1).replace(".", ",") + " p.p."))}</small></div>
         </div>
         <section class="card"><h2>Wnioski w skrócie</h2><ul class="insights">${ins.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></section>
         <div class="agrid">
           <section class="card"><h2>Ilu osobom pokazał się każdy post</h2><p class="muted small">Ciemny słupek to zasięg (osoby), jasny to wyświetlenia (razy). Im większa różnica, tym częściej ta sama osoba widziała post.</p>
             <div class="alegend inline"><span><i style="background:var(--wine)"></i>Zasięg</span><span><i style="background:color-mix(in srgb, var(--wine) 28%, var(--card))"></i>Wyświetlenia</span></div><div class="abars">${reachRows}</div></section>
-          <section class="card"><h2>Który post zainteresował najbardziej</h2><p class="muted small">Zaangażowanie (ER) każdego posta. Pionowa kreska to średnia wszystkich postów${cur.er != null ? ` (${fmtPct(cur.er)})` : ""}. Słupki powyżej średniej są wyróżnione.</p>
+          <section class="card"><h2>Który post zainteresował najbardziej</h2><p class="muted small">Zaangażowanie (ER) każdego posta. Pionowa kreska to średnia${mixed ? `: ${fmtPct(cur.erMain)} dla postów z zasięgiem, ${fmtPct(cur.erViews)} dla LinkedIn (liczone z wyświetleń)` : ` wszystkich postów${cur.er != null ? ` (${fmtPct(cur.er)})` : ""}`}. Słupki powyżej średniej są wyróżnione.</p>
             <div class="abars">${erRows}</div></section>
         </div>
         <div class="agrid">
@@ -354,13 +361,13 @@
         ${pubAll.map((v) => { const r = rec(v); const er = RL().engagement(r);
           return `<tr data-row="${v.id}"><td><a href="#/post/${v.postId}?v=${v.id}">${esc(R().postTitle(v))}</a><br><small class="muted">${esc(R().chName(v.channelId))}, ${D.fmtDay(v.date)}</small></td>
             ${METRICS.map(([k]) => `<td><input type="number" min="0" data-m="${k}" value="${r[k] ?? ""}" aria-label="${k}"></td>`).join("")}<td>${er != null ? U.pct(er) : "brak"}</td><td><button class="btn small" data-act="an-save" data-id="${v.id}">Zapisz</button></td></tr>`; }).join("")}
-        </tbody></table></div><p class="muted small">ER = (reakcje + komentarze + udostępnienia + zapisania) / zasięg.</p>` : `<p class="muted small">Brak potwierdzonych publikacji w tym okresie.</p>`;
+        </tbody></table></div><p class="muted small">ER = (reakcje + komentarze + udostępnienia + zapisania) / zasięg. Bez zasięgu (LinkedIn): / wyświetlenia.</p>` : `<p class="muted small">Brak potwierdzonych publikacji w tym okresie.</p>`;
     const resultsTable = cur.items.length ? `<section class="card"><h2>Wyniki każdego posta <span class="cnt">${cur.items.length}</span></h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Post</th><th>Zasięg</th><th>Wyświetlenia</th><th>Reakcje</th><th>Komentarze</th><th>Udostępnienia</th><th>Kliknięcia</th><th>ER</th></tr></thead><tbody>
         ${cur.items.slice().sort((a, b) => a.v.date.localeCompare(b.v.date)).map((x) => `<tr><td><a href="#/post/${x.v.postId}?v=${x.v.id}"><b>${esc(R().postTitle(x.v))}</b></a><br><small class="muted">${esc(R().chName(x.v.channelId))}, ${D.fmtDay(x.v.date)}</small></td>
-          <td>${U.num(x.r.reach)}</td><td>${U.num(x.r.impressions)}</td><td>${U.num(x.r.reactions)}</td><td>${U.num(x.r.comments)}</td><td>${U.num(x.r.shares)}</td><td>${U.num(x.r.clicks)}</td><td><b>${fmtPct(x.er)}</b></td></tr>`).join("")}
+          <td>${x.byViews ? `<span class="muted">brak</span>` : U.num(x.r.reach)}</td><td>${U.num(x.r.impressions)}</td><td>${U.num(x.r.reactions)}</td><td>${U.num(x.r.comments)}</td><td>${U.num(x.r.shares)}</td><td>${U.num(x.r.clicks)}</td><td><b>${fmtPct(x.er)}</b></td></tr>`).join("")}
         </tbody></table></div></section>` : "";
 
-    return U.head("Analityka", "Wyniki opublikowanych postów w czytelnej formie. Liczby wpisujesz ręcznie albo wczytujesz z eksportu CSV z Meta Business Suite (Ustawienia > Dane i kopia). Automatyczne pobieranie jest planowane.", helpBtn)
+    return U.head("Analityka", "Wyniki opublikowanych postów w czytelnej formie. Liczby wpisujesz ręcznie albo wczytujesz z eksportu Meta Business Suite lub LinkedIn (Ustawienia > Dane i kopia). Automatyczne pobieranie jest planowane.", helpBtn)
       + help
       + `<div class="filters"><label class="fsel"><span>Okres</span><select data-filter="${V}.m"><option value="30d" ${sel === "30d" || !/^\d{4}-\d{2}$/.test(sel) ? "selected" : ""}>Ostatnie 30 dni</option>${months.map(([m, l]) => `<option value="${m}" ${m === sel ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>`
       + (src ? `<p class="muted small asrc">Źródło danych: ${esc(src)}. To wartości łączne od publikacji do dnia pobrania danych.</p>` : "")
@@ -417,7 +424,7 @@
           <div class="kpi"><b>${U.num(cur.sum("reach"))}</b><span>łączny zasięg</span><small>z ${cur.recs.length} publikacji z wynikami</small></div>
           <div class="kpi"><b>${U.num(cur.sum("reactions") + cur.sum("comments") + cur.sum("shares") + cur.sum("saves"))}</b><span>interakcji</span><small>reakcje, komentarze, udostępnienia, zapisania</small></div>
         </div>
-        <div class="grid2"><section class="card"><h2>Najlepsze publikacje</h2>${cur.top.length ? `<ol class="toplist">${cur.top.map((x) => `<li><a href="#/post/${x.v.postId}?v=${x.v.id}">${esc(R().postTitle(x.v))}</a><small>${esc(R().chName(x.v.channelId))}, ER ${U.pct(x.er)}, zasięg ${U.num(x.r.reach)}</small></li>`).join("")}</ol>` : `<p class="muted small">Brak publikacji z wpisanymi wynikami.</p>`}</section>
+        <div class="grid2"><section class="card"><h2>Najlepsze publikacje</h2>${cur.top.length ? `<ol class="toplist">${cur.top.map((x) => `<li><a href="#/post/${x.v.postId}?v=${x.v.id}">${esc(R().postTitle(x.v))}</a><small>${esc(R().chName(x.v.channelId))}, ER ${U.pct(x.er)}, ${x.r.reach ? `zasięg ${U.num(x.r.reach)}` : `wyświetlenia ${U.num(x.r.impressions)}`}</small></li>`).join("")}</ol>` : `<p class="muted small">Brak publikacji z wpisanymi wynikami.</p>`}</section>
         <section class="card"><h2>Udział filarów</h2>${pillarMix(cur.planned)}</section></div>`;
   };
   CT.actions["rep-copy"] = async () => {
@@ -594,6 +601,8 @@
           <p class="muted small">Rozmiar danych: ${kb} KB.</p></section>
         <section class="card"><h2>Import postów z Meta (CSV)</h2><p class="small">Wczytaj eksport z Meta Business Suite. Importuję temat, treść, datę, godzinę (przeliczoną z czasu Pacyfiku) i kanał jako opublikowane posty. Opcjonalnie także wyniki (zasięg, wyświetlenia, reakcje, komentarze, udostępnienia, kliknięcia) do Analityki, także dla postów, które już są w aplikacji. Przed zapisem zobaczysz podgląd.</p>
           <div class="btnrow"><label class="btn primary">Wybierz pliki CSV<input type="file" accept=".csv,text/csv" multiple hidden data-act-change="meta-import-files"></label></div></section>
+        <section class="card"><h2>Import wyników z LinkedIn</h2><p class="small">Wczytaj plik .xls prosto z LinkedIna (strona firmowa > Statystyki > Treści > Eksportuj), bez przerabiania. Zadziała też arkusz „Wszystkie publikacje” zapisany jako CSV. Importuję wyświetlenia, kliknięcia, reakcje, komentarze i udostępnienia. Zasięgu pojedynczego posta LinkedIn nie podaje. Przed zapisem zobaczysz podgląd.</p>
+          <div class="btnrow"><label class="btn primary">Wybierz plik z LinkedIn<input type="file" accept=".xls,.csv,text/csv,application/vnd.ms-excel" multiple hidden data-act-change="li-import-files"></label></div></section>
         <section class="card"><h2>Dane demonstracyjne</h2><p class="small">Przykładowe posty, tematy i zadanie (${demo}). Marki, kanały, filary, formaty i okazje zostają.</p>
           <div class="btnrow"><button class="btn" data-act="data-demo" ${demo ? "" : "disabled"}>Usuń dane demonstracyjne</button><button class="btn ghost danger" data-act="data-reset">Przywróć stan początkowy</button></div></section>
         ${rem ? `<section class="card"><h2>Połączenie z Supabase</h2><p class="small">Zalogowano jako <b>${esc(CT.remote.email() || "?")}</b>. Czekające na zapis zmiany: <b>${CT.remote.pending()}</b>.</p><div class="btnrow"><button class="btn" data-act="remote-signout">Wyloguj</button></div></section>${(() => { const ls = CT.remote.localSummary(); return `<section class="card"><h2>Przenieś dane z tej przeglądarki</h2>${ls ? `<p class="small">W tej przeglądarce są lokalne dane: posty ${ls.posts}, wersje kanałowe ${ls.versions}, pliki ${ls.assets}. Przeniesienie <b>zastępuje wszystkie dane w Supabase</b> tą kopią i wysyła pliki do Storage. Najpierw pobierz kopię.</p><div class="btnrow"><button class="btn primary" data-act="remote-migrate">Przenieś dane i pliki do Supabase</button></div>` : `<p class="small muted">W tej przeglądarce nie ma lokalnych danych aplikacji do przeniesienia. Otwórz aplikację tam, gdzie pracowałaś dotąd (np. plik index.html z dysku), i zrób to stamtąd.</p>`}</section>`; })()}` : ""}</div>`;
@@ -697,6 +706,7 @@ CT.actions["remote-migrate"] = () => {
   CT.actions["meta-import-files"] = async (el) => {
     const files = [...(el.files || [])]; if (!files.length) return;
     const results = [];
+    for (const f of files) { const li = CT.linkedinImport.read(await f.arrayBuffer(), f.name); if (li.linkedin) { await CT.actions["li-import-files"](el); return; } }
     for (const f of files) { try { results.push(M().readMeta(await f.text(), f.name)); } catch (e) { results.push({ fileName: f.name, items: [], skipped: [], error: e.message }); } }
     el.value = "";
     const m = M().merge(results);
@@ -705,5 +715,75 @@ CT.actions["remote-migrate"] = () => {
     [...new Set(m.items.map((i) => i.page))].forEach((p) => { map[p] = M().matchChannel(p, chans); });
     META = { files: results, items: m.items, duplicates: m.duplicates, map, withResults: m.items.some((i) => i.metrics) };
     show();
+  };
+})();
+
+/* Import postów i wyników z eksportu LinkedIn: podgląd, łączenie z postami z aplikacji, zapis po zatwierdzeniu. */
+(() => {
+  const U = CT.ui, esc = U.esc, D = CT.dates, R = () => CT.repo, X = () => CT.linkedinImport;
+  let LI = null;   /* { files, items, channelId, addNew, pick:{liPostId: "new" | "skip" | versionId}, why:{liPostId: powód} } */
+  const letters = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "").slice(0, 60);
+  const liChannels = () => R().list("channels", (c) => c.platform === "linkedin").sort((a, b) => (a.order || 0) - (b.order || 0));
+  const known = () => new Map(R().list("versions", (v) => !!v.liPostId).map((v) => [v.liPostId, v]));
+  const dayGap = (a, b) => Math.abs(Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 864e5;
+  const pool = () => R().list("versions", (v) => v.channelId === LI.channelId && v.status !== "anulowany" && !v.liPostId);
+  /* Podpowiedź połączenia: link, potem ta sama treść, na końcu jedyny post tego dnia. Każda wersja najwyżej raz. */
+  function autoPick() {
+    LI.pick = {}; LI.why = {}; const have = known(); const free = pool(); const used = new Set(); const items = LI.items.filter((it) => !have.has(it.liPostId));
+    const take = (it, v, why) => { LI.pick[it.liPostId] = v.id; LI.why[it.liPostId] = why; used.add(v.id); };
+    const pass = (find, why) => items.forEach((it) => { if (LI.pick[it.liPostId]) return; const v = find(it, free.filter((x) => !used.has(x.id))); if (v) take(it, v, why); });
+    pass((it, vs) => vs.find((v) => X().idOf(v.publishedUrl) === it.liPostId), "ten sam link");
+    pass((it, vs) => { const k = letters(it.textRaw); return k.length > 20 && vs.find((v) => dayGap(v.date, it.date) <= 14 && letters(v.text) === k); }, "ta sama treść");
+    pass((it, vs) => { const day = vs.filter((v) => v.date === it.date); return day.length === 1 && items.filter((x) => x.date === it.date).length === 1 ? day[0] : null; }, "ten sam dzień, sprawdź");
+    items.forEach((it) => { if (!LI.pick[it.liPostId]) LI.pick[it.liPostId] = LI.addNew ? "new" : "skip"; });
+  }
+  /* Temat bez oznaczenia języka z postów dwujęzycznych („ENG 👇 *”); treść zostaje w całości. */
+  const titleOf = (it) => CT.metaImport.topicAndText({ titleRaw: it.textRaw.replace(/^[\s*]*(?:PL|ENG?|ANG)\b[\s*]*(?:[?👇🔽⬇]\uFE0F?[\s*]*)?(?=\S)/u, ""), descRaw: "" });
+  function show() {
+    const chans = liChannels(); const have = known(); const free = LI.channelId ? pool() : [];
+    const st = (it) => (have.has(it.liPostId) ? "known" : LI.pick[it.liPostId]);
+    const nNew = LI.items.filter((it) => st(it) === "new").length; const nSkip = LI.items.filter((it) => st(it) === "skip").length; const nLink = LI.items.length - nNew - nSkip;
+    const rows = LI.items.slice().reverse().map((it) => { const s = st(it); const t = titleOf(it).title; const m = it.metrics;
+      const near = free.filter((v) => v.id === s || dayGap(v.date, it.date) <= 7).sort((a, b) => dayGap(a.date, it.date) - dayGap(b.date, it.date));
+      const sel = s === "known" ? `<small>jest w aplikacji, odświeżę wyniki</small>` : `<select data-li-pick="${it.liPostId}" aria-label="Co zrobić z postem: ${esc(t)}"><option value="new"${s === "new" ? " selected" : ""}>Dodaj jako nowy</option>${near.map((v) => `<option value="${esc(v.id)}"${s === v.id ? " selected" : ""}>Połącz: ${esc(R().postTitle(v))}, ${esc(D.fmtDay(v.date))}</option>`).join("")}<option value="skip"${s === "skip" ? " selected" : ""}>Pomiń</option></select>${LI.why[it.liPostId] && s !== "new" && s !== "skip" ? `<small class="muted">${esc(LI.why[it.liPostId])}</small>` : ""}`;
+      return `<tr class="${s === "skip" ? "muted" : ""}"><td class="nw">${esc(it.date)}<br><small class="muted">${esc(it.time)}</small></td><td>${esc(t)}<br><small class="muted">${esc(it.format)}</small></td><td class="li-pick">${sel}</td><td class="nw">${U.num(m.impressions)} / ${U.num((m.reactions || 0) + (m.comments || 0) + (m.shares || 0))} / ${U.num(m.clicks)}</td></tr>`; }).join("");
+    const fileRows = LI.files.map((f) => `<li><b>${esc(f.fileName)}</b>: ${f.daily ? "zestawienie dzienne całej strony, pomijam" : f.error ? `<span class="warntext">${esc(f.error)}</span>` : `${f.items.length} ${U.plural(f.items.length, "post", "posty", "postów")}${f.skipped.length ? `, pominięte wiersze: ${f.skipped.length} (${esc([...new Set(f.skipped.map((x) => x.why))].join(", "))})` : ""}`}</li>`).join("");
+    const can = LI.channelId && nNew + nLink > 0;
+    const keep = document.querySelector("dialog[open] .li-list"); const top = keep ? keep.scrollTop : 0;
+    const d = U.dialog(`<h2>Import z LinkedIn</h2>
+      <p class="muted small">Wyniki to wartości łączne od publikacji do dnia eksportu. Przy połączonych postach nie zmieniam tematu, treści ani daty z planu. Post bez potwierdzonej publikacji oznaczę jako opublikowany. Wyniki wpisane wcześniej ręcznie zostaną zastąpione; wpisany zasięg zostaje.</p>
+      <ul class="small">${fileRows}</ul>
+      <div class="li-top"><label class="fsel"><span>Kanał</span><select data-li-ch><option value="">Wybierz kanał</option>${chans.map((c) => `<option value="${esc(c.id)}"${LI.channelId === c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+        <label class="small li-new"><input type="checkbox" data-li-new${LI.addNew ? " checked" : ""}> <span>Dodaj też posty, których nie ma w aplikacji</span></label></div>
+      ${LI.items.some((it) => it.lossy) ? `<p class="small warntext">Zapis do CSV zamienił emoji na znaki „?”. Oryginalny plik .xls z LinkedIna ma je w całości, lepiej wczytaj jego.</p>` : ""}
+      <p class="muted small">LinkedIn potrafi wstawić do pliku automatyczne tłumaczenie zamiast oryginału. Dotyczy to treści nowo dodawanych postów, nie wyników.</p>
+      <h3>Posty (${LI.items.length})</h3><div class="li-list" tabindex="0" role="region" aria-label="Lista postów z pliku"><table class="tbl compact"><thead><tr><th>Data</th><th>Post w LinkedIn</th><th>W aplikacji</th><th title="Wyświetlenia / interakcje / kliknięcia">Wyśw. / inter. / klik.</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="dfoot"><span class="grow"><small class="muted">Nowe: <b>${nNew}</b>, wyniki do istniejących: <b>${nLink}</b>, pominięte: <b>${nSkip}</b>.</small></span><button class="btn ghost" data-act="dlg-close">Anuluj</button><button class="btn primary" data-role="go" ${can ? "" : "disabled"}>Zaimportuj ${nNew + nLink}</button></div>`, { wide: true });
+    const list = d.querySelector(".li-list"); if (list) list.scrollTop = top;
+    const again = (sel) => { show(); const e = document.querySelector("dialog[open] " + sel); if (e) e.focus({ preventScroll: true }); };
+    d.querySelector("[data-li-ch]").addEventListener("change", (e) => { LI.channelId = e.target.value; autoPick(); again("[data-li-ch]"); });
+    d.querySelector("[data-li-new]").addEventListener("change", (e) => { LI.addNew = e.target.checked; Object.keys(LI.pick).forEach((k) => { if (LI.pick[k] === (LI.addNew ? "skip" : "new")) LI.pick[k] = LI.addNew ? "new" : "skip"; }); again("[data-li-new]"); });
+    d.querySelectorAll("[data-li-pick]").forEach((s) => s.addEventListener("change", () => { const id = s.dataset.liPick; LI.pick[id] = s.value; delete LI.why[id]; again(`[data-li-pick="${id}"]`); }));
+    d.querySelector('[data-role="go"]').addEventListener("click", async () => {
+      const links = LI.items.map(st).filter((s) => !["known", "new", "skip"].includes(s));
+      const twice = links.find((x, i) => links.indexOf(x) !== i);
+      if (twice) { U.toast(`Dwa posty z LinkedIn są połączone z tym samym postem: „${R().postTitle(R().get("versions", twice))}”. Popraw jeden z nich.`); return; }
+      const res = R().importLinkedIn(LI.items.filter((it) => st(it) !== "skip").map((it) => { const s = st(it); const t = titleOf(it);
+        return { liPostId: it.liPostId, link: it.link, iso: it.iso, date: it.date, time: it.time, title: t.title, text: it.textRaw, format: it.format, metrics: it.metrics, versionId: ["known", "new"].includes(s) ? "" : s }; }), LI.channelId);
+      LI = null; U.closeDialog();
+      if (CT.remote && CT.remote.enabled()) { try { await CT.remote.flushNow(); } catch (e) { /* błąd pokaże wskaźnik zapisu */ } }
+      U.toast(`Wyniki zapisane: ${res.saved}${res.added ? `, nowe posty: ${res.added}` : ""}${res.linked ? `, połączone: ${res.linked}` : ""}${res.overwritten ? `, zastąpione wpisane ręcznie: ${res.overwritten}` : ""}.`, { label: "Zobacz Analitykę", fn: () => CT.go("performance/analityka") });
+    });
+  }
+  CT.actions["li-import-files"] = async (el) => {
+    const files = [...(el.files || [])]; if (!files.length) return;
+    const results = [];
+    for (const f of files) { try { results.push(X().read(await f.arrayBuffer(), f.name)); } catch (e) { results.push({ fileName: f.name, items: [], skipped: [], error: e.message }); } }
+    el.value = "";
+    const items = X().merge(results); const chans = liChannels();
+    if (!items.length) { U.dialog(`<h2>Import z LinkedIn</h2><p>W tych plikach nie ma wyników postów.</p><ul class="small">${results.map((r) => `<li><b>${esc(r.fileName)}</b>: ${esc(r.error || "brak postów")}</li>`).join("")}</ul>`); return; }
+    if (!chans.length) { U.dialog(`<h2>Import z LinkedIn</h2><p>W aplikacji nie ma kanału LinkedIn. Dodaj go w Ustawieniach, a potem wczytaj plik jeszcze raz.</p>`); return; }
+    LI = { files: results, items, channelId: chans.length === 1 ? chans[0].id : "", addNew: true, pick: {}, why: {} };
+    autoPick(); show();
   };
 })();

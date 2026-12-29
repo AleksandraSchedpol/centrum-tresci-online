@@ -502,10 +502,12 @@ CT.rules = (() => {
     return out;
   }
 
+  /* Podstawa ER: zasięg, a gdy platforma go nie podaje (LinkedIn), wyświetlenia. byViews mówi, z czego liczono. */
+  const erBase = (r) => { const reach = Number(r && r.reach) || 0; const imp = Number(r && r.impressions) || 0; return reach > 0 ? { n: reach, byViews: false } : imp > 0 ? { n: imp, byViews: true } : null; };
   const engagement = (r) => {
-    if (!r || !r.reach) return null;
+    const b = erBase(r); if (!b) return null;
     const sum = ["reactions", "comments", "shares", "saves"].reduce((s, k) => s + (Number(r[k]) || 0), 0);
-    return sum / r.reach;
+    return sum / b.n;
   };
 
   const approval = () => !!R().settings().approvalEnabled;
@@ -594,5 +596,5 @@ CT.rules = (() => {
 
   return { teamOpen, unassigned, planPerDay, dayLoad, overloadDays, spentH, blockedBy, timeEntryIssue, deptReport, personReport, teamWork, teamAttention,
     FINAL, approval, statusMeta, displayStatus, isLate, isFeed, channelFilter, brandFilter, inFilter, brandMatch, taskActive, taskOpen, taskDue, tasksDueBy, subLeaves, subDone, taskProgress, taskMoves, taskAlerts, dayDiff, relDay, planHit, stepDay, stepLate, stepsOn, stepsToday, weekSteps, weekWork, noPlanTasks, weekDeadlines, postTasks, reviewable, reviewed, reviewReminder, warnings, issues, todo, stage, readiness, remindDays, planDays, planSuggestions,
-    topicIndex, topicUses, topicStatus, topicDrafts, topicGroup, topicRepeat, dayAgenda, closedIn, repPeriods, taskShift, repState, boardReport, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, fixedDays, weekMin, minWarnWeek, byMin, slotDays, hasRhythm, hasGfx, planState, nlState, publications, needsAttention, fileChecks, engagement };
+    topicIndex, topicUses, topicStatus, topicDrafts, topicGroup, topicRepeat, dayAgenda, closedIn, repPeriods, taskShift, repState, boardReport, weekTasks, weekLanes, weekProgress, rhythmGaps, feedGaps, fixedDays, weekMin, minWarnWeek, byMin, slotDays, hasRhythm, hasGfx, planState, nlState, publications, needsAttention, fileChecks, erBase, engagement };
 })();

@@ -215,7 +215,7 @@
         ${rows.map(({ v, p }) => { const a = R().get("assets", (v.assetIds || [])[0]); const rec = an(v); const er = RL().engagement(rec);
           return `<tr class="click" data-route="post/${v.postId}?v=${v.id}"><td class="thcell">${a ? U.thumb(a) : ""}</td><td><b>${esc(p.title)}</b><br><small class="muted">${esc((v.text || "").slice(0, 90))}</small></td>
             <td>${U.chTag(R().get("channels", v.channelId))}</td><td>${esc(U.nameOf("pillars", p.pillarId))}</td><td>${D.fmtFull(v.date)}${v.time ? " " + esc(v.time) : ""}</td><td>${D.fmtTs(v.publishedAt)}</td>
-            <td class="small">${rec ? `Zasięg ${U.num(rec.reach)}${er != null ? `, ER ${U.pct(er)}` : ""}` : `<span class="muted">brak danych</span>`}</td>
+            <td class="small">${rec ? `${rec.reach || !rec.impressions ? `Zasięg ${U.num(rec.reach)}` : `Wyświetlenia ${U.num(rec.impressions)}`}${er != null ? `, ER ${U.pct(er)}` : ""}` : `<span class="muted">brak danych</span>`}</td>
             <td>${v.publishedUrl ? `<a href="${esc(v.publishedUrl)}" target="_blank" rel="noopener" data-stop>Otwórz</a>` : "<span class='muted'>brak</span>"}</td></tr>`; }).join("")}
       </tbody></table></div>` : U.empty("Archiwum jest puste. Posty trafiają tu po kliknięciu OPUBLIKOWANO w karcie posta."));
   };

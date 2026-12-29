@@ -161,7 +161,7 @@ CT.repo = (() => {
       date: x.date || D.today(), time: x.time ?? ((ch && ch.rhythm && ch.rhythm.preferredTime) || ""),
       status: "szkic", text: x.text || "", cta: x.cta || "", hashtags: x.hashtags || "", link: x.link || "",
       internalNotes: x.internalNotes || "", assetIds: x.assetIds ? x.assetIds.slice() : [], gfxReady: !!x.gfxReady,
-      approval: null, publishedAt: null, publishedUrl: "", feedRank: null, metaPostId: x.metaPostId || "", history: [],
+      approval: null, publishedAt: null, publishedUrl: "", feedRank: null, metaPostId: x.metaPostId || "", liPostId: "", history: [],
       createdAt: D.nowISO(), updatedAt: D.nowISO(),
     };
     pushHist(v, ev("utworzenie_wersji", `Utworzono wersję: ${ch ? ch.name : x.channelId}`));
@@ -450,6 +450,41 @@ CT.repo = (() => {
     });
     if (saved) commit();
     return { saved, noPost, overwritten };
+  }
+
+  /* Posty i wyniki z eksportu LinkedIn. Pozycja: { liPostId, link, iso, date, time, title, text, format, metrics, versionId }.
+     Kolejność dopasowania: wersja z tym samym liPostId, potem wersja wskazana w podglądzie (versionId), inaczej nowy opublikowany post.
+     Połączenie nie zmienia tematu, treści ani planowanej daty; wersja bez potwierdzenia publikacji dostaje status „opublikowany”.
+     Zasięgu LinkedIn nie podaje, więc go nie ruszamy. Wszystko w jednym zapisie. */
+  const LI_SRC = "Eksport LinkedIn";
+  function importLinkedIn(items, channelId) {
+    const sum = { added: 0, linked: 0, saved: 0, overwritten: 0 }; const ch = get("channels", channelId); if (!ch) return sum;
+    items.forEach((it) => {
+      let v = db.versions.find((x) => x.liPostId === it.liPostId);
+      if (!v && it.versionId) {
+        v = get("versions", it.versionId); if (!v || v.liPostId || v.channelId !== channelId) return;
+        v.liPostId = it.liPostId; sum.linked++;
+        pushHist(v, ev("import_linkedin", "Połączono z postem z eksportu LinkedIn", null, it.link));
+        if (!v.publishedUrl) v.publishedUrl = it.link;
+        if (v.status !== "opublikowany") { const prev = v.status; v.status = "opublikowany"; v.publishedAt = it.iso; pushHist(v, ev("opublikowano", "Publikacja potwierdzona eksportem LinkedIn", prev, "opublikowany")); }
+        v.updatedAt = D.nowISO();
+      }
+      if (!v) {
+        const post = { id: uid("post"), createdAt: D.nowISO(), updatedAt: D.nowISO(), title: it.title, brandId: ch.brandId || "", pillarId: "", goal: "", concept: "", notes: "Zaimportowano z eksportu LinkedIn (temat, treść, data, godzina).", topicId: "", campaignId: "", history: [] };
+        pushHist(post, ev("import_linkedin", `Zaimportowano post „${post.title}” z LinkedIn`)); db.posts.push(post);
+        v = newVersion(post, { channelId, format: it.format, date: it.date, time: it.time, text: it.text });
+        Object.assign(v, { status: "opublikowany", publishedAt: it.iso, publishedUrl: it.link, liPostId: it.liPostId });
+        pushHist(v, ev("import_linkedin", "Zaimportowano z LinkedIn jako opublikowany", null, it.link)); sum.added++;
+      }
+      const vals = {}; Object.entries(it.metrics).forEach(([k, n]) => { if (n != null) vals[k] = n; }); if (!Object.keys(vals).length) return;
+      let rec = db.analytics.find((a) => a.versionId === v.id);
+      if (rec && rec.source !== LI_SRC && Object.keys(vals).some((k) => rec[k] != null && rec[k] !== vals[k])) sum.overwritten++;
+      const extra = { channelId: v.channelId, period: (v.date || "").slice(0, 7), source: LI_SRC, updatedAt: D.nowISO() };
+      if (rec) Object.assign(rec, vals, extra); else db.analytics.push({ id: uid("an"), versionId: v.id, ...vals, ...extra, createdAt: D.nowISO() });
+      pushHist(v, ev("import_linkedin", "Zaimportowano wyniki z LinkedIn (wartości łączne)")); sum.saved++;
+    });
+    if (sum.added || sum.linked || sum.saved) commit();
+    return sum;
   }
 
   /* --- materiały --- */
@@ -799,7 +834,7 @@ CT.repo = (() => {
   const writers = { add, update, remove, setSettings, createPost, savePost, deletePost, addVersion, duplicateVersion, deleteVersion,
     moveVersion, saveVersion, setStatus, sendForApproval, approve, requestChanges, markPublished, setPublishedUrl, setFeedOrder,
     applyFeedOrderToDates, schedule, setTemplate, setGfxReady, deleteTemplate, saveNewsletter, deleteNewsletter, addComment, resolveComment, addAsset, deleteAsset, upsertAnalytics,
-    markRead, markAllRead, importJSON, importMeta, importMetaResults, clearDemo, resetAll,
+    markRead, markAllRead, importJSON, importMeta, importMetaResults, importLinkedIn, clearDemo, resetAll,
     saveTask, setSteps, addSteps, saveStepTemplate, addStepTemplate, removeStepTemplate, splitSub, undoSplit, addSubtask, updateSubtask, removeSubtask, setTaskPlan, confirmTaskWeek, archiveTask, addTaskNote, ensureTaskListValue, applyTaskImport,
     addTimeEntry, removeTimeEntry, saveMember, deleteTeamTask, markHandedOver,
     saveShortcut, deleteShortcut, saveChecklist, deleteChecklist, startChecklist, toggleStep, finishChecklist, dropChecklist, restoreRun };
